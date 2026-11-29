@@ -256,7 +256,11 @@ async function ensureBucket() {
   if (!SUPABASE_KEY.startsWith("sb_secret_")) headers.Authorization = "Bearer " + SUPABASE_KEY;
   const existing = await fetch(SUPABASE_URL + "/storage/v1/bucket/ufc-media", { headers });
   if (existing.ok) return;
-  if (existing.status !== 404) throw new HttpError(502, "Не удалось проверить Supabase Storage.");
+  if (existing.status !== 404) {
+    const details = (await existing.text()).slice(0, 180);
+    console.error("Supabase Storage bucket check failed:", existing.status, details);
+    throw new HttpError(502, "Supabase Storage: ошибка проверки хранилища (HTTP " + existing.status + "). Проверьте SUPABASE_SERVICE_ROLE_KEY в Render.");
+  }
   const created = await fetch(SUPABASE_URL + "/storage/v1/bucket", {
     method: "POST",
     headers: { ...headers, "Content-Type": "application/json" },
