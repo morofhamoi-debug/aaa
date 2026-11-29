@@ -152,8 +152,17 @@ async function buyForecast(id) {
     say("Откройте ROUND внутри Telegram, чтобы оплатить прогноз.");
     return;
   }
+  showModal("Подтверждение покупки",
+    '<div class="forecast-buy-dialog"><div class="forecast-lock-icon">⭐</div><h3>Цифровой прогноз ROUND</h3><p>После подтверждённой оплаты вы получите постоянный доступ к полному аналитическому материалу в этом Telegram-аккаунте.</p><div class="terms-copy">Это редакционный спортивный анализ, а не ставка и не гарантия результата. По вопросам платежа используйте команду <b>/paysupport</b> в чате бота.</div><label class="terms-check"><input id="purchaseTerms" type="checkbox"><span>Я прочитал(а) и принимаю условия покупки цифрового материала.</span></label><button class="primary-btn" id="confirmForecastPurchase" disabled>Продолжить к оплате</button></div>');
+  const check=document.getElementById("purchaseTerms");
+  const button=document.getElementById("confirmForecastPurchase");
+  check?.addEventListener("change",()=>{button.disabled=!check.checked;});
+  button?.addEventListener("click",()=>createForecastInvoice(id,button));
+}
+async function createForecastInvoice(id,button) {
+  button.disabled=true;button.textContent="Создаём счёт…";
   try {
-    const invoice = await api("/api/forecasts/"+id+"/invoice",{method:"POST",body:{}});
+    const invoice = await api("/api/forecasts/"+id+"/invoice",{method:"POST",body:{terms_accepted:true}});
     if (invoice.purchased) { closeModal(); await openForecast(id); await renderAccess(false); return; }
     closeModal();
     tg.openInvoice(invoice.invoice_url, async status => {
@@ -163,13 +172,15 @@ async function buyForecast(id) {
           try {
             const unlocked=await api("/api/forecasts/"+id);
             if (!unlocked.locked) {
+              state.myForecasts=await api("/api/my-forecasts").catch(()=>state.myForecasts);
+              if (state.page==="fight" && state.fight) await renderFight(state.fight,false);
               await openForecast(id);
               return;
             }
           } catch {}
           await new Promise(resolve=>setTimeout(resolve,900));
         }
-        say("Платёж получен. Обновите «Мои прогнозы» через несколько секунд.");
+        say("Платёж получен. Откройте «Мои прогнозы» через несколько секунд.");
       } else if (status === "cancelled") {
         say("Оплата отменена. Деньги не списаны.");
       } else if (status === "failed") {
@@ -178,9 +189,10 @@ async function buyForecast(id) {
         say("Платёж обрабатывается. Доступ откроется после подтверждения Telegram.");
       }
     });
-  } catch(e) { say(e.message); }
+  } catch(e) { say(e.message); button.disabled=false; button.textContent="Продолжить к оплате"; }
 }
 async function renderFight(f,admin=false) {
+  state.page="fight";
   const r=f.red_fighter||{},b=f.blue_fighter||{};
   const forecastById=new Map((f.forecasts||[]).map(item=>[item.id,item]));
   if (!admin && state.user) {
