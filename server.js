@@ -16,6 +16,7 @@ const BOT_USERNAME = (process.env.TELEGRAM_BOT_USERNAME || "").replace(/^@/, "")
 // has accepted responsibility for sales, refunds, support and local-law compliance.
 const PAYMENTS_ENABLED = process.env.PAYMENTS_ENABLED === "true";
 const TELEGRAM_WEBHOOK_SECRET = process.env.TELEGRAM_WEBHOOK_SECRET || "";
+const FORECAST_TERMS_VERSION = "2026-11-30";
 
 class HttpError extends Error {
   constructor(status, message) { super(message); this.status = status; }
@@ -434,7 +435,9 @@ app.post("/api/forecasts/:id/invoice", requireTelegram, asyncRoute(async (req, r
     buyer_telegram_id: "eq." + req.telegramUser.id, status: "in.(pending,paid)"
   });
   if (existing?.status === "paid") return res.json({ purchased: true });
+  if (req.body?.terms_accepted !== true) throw new HttpError(400, "Перед покупкой подтвердите согласие с условиями цифрового доступа.");
   let purchase = existing;
+  const termsAcceptedAt = new Date().toISOString();
   if (purchase && new Date(purchase.expires_at).getTime() <= Date.now()) {
     await dbPatch("ufc_forecast_purchases", { id: "eq." + purchase.id, status: "eq.pending" }, { status: "expired", updated_at: new Date().toISOString() });
     purchase = null;
@@ -444,7 +447,13 @@ app.post("/api/forecasts/:id/invoice", requireTelegram, asyncRoute(async (req, r
       invoice_payload: makeInvoicePayload(), forecast_id: forecast.id,
       forecast_title_snapshot: forecast.title, buyer_telegram_id: req.telegramUser.id,
       stars_amount: amount, currency: "XTR", status: "pending",
+      terms_accepted_at: termsAcceptedAt, terms_version: FORECAST_TERMS_VERSION,
       expires_at: new Date(Date.now() + 30 * 60 * 1000).toISOString()
+    });
+  } else {
+    await dbPatch("ufc_forecast_purchases", { id: "eq." + purchase.id, status: "eq.pending" }, {
+      terms_accepted_at: termsAcceptedAt, terms_version: FORECAST_TERMS_VERSION,
+      updated_at: termsAcceptedAt
     });
   }
   try {
