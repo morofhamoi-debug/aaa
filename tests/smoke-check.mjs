@@ -178,3 +178,14 @@ test("ROUND server validates Telegram Stars payments and protects forecast text"
   assert.ok(serverSource.includes('app.delete("/api/admin/forecasts/:id"'), "forecasts must be deletable or safely archived");
   assert.ok(serverSource.includes("if (Array.isArray(purchases) && purchases.length)"), "paid content must be archived, not destroyed");
 });
+
+
+test("ROUND Stars orders lock atomically before Telegram can charge", async () => {
+  const serverSource = await readFile(new URL("../server.js", import.meta.url), "utf8");
+  assert.ok(serverSource.includes('status: "in.(pending,checkout,paid)"'), "active orders must include checkout locks");
+  assert.ok(serverSource.includes('status: "eq.pending"\n      }, { status: "checkout"'), "pre-checkout must atomically claim a pending order");
+  assert.ok(serverSource.includes('status: "eq.checkout"'), "successful payment must settle only a claimed order");
+  assert.ok(serverSource.includes("PAYMENT_WEBHOOK_READY"), "invoice generation must wait for an operational webhook");
+  assert.ok(serverSource.includes('req.body?.terms_accepted !== true'), "terms acceptance must be validated server-side");
+  assert.ok(serverSource.includes("terms_accepted_at"), "terms acceptance timestamp must be recorded");
+});
