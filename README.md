@@ -50,9 +50,12 @@ The visual system uses a restrained black-and-red palette, a responsive fighter 
 
   Reach and stance may be left blank. The app checks numeric ranges before saving.
 - Fight detail page with two fighters displayed side-by-side and symmetric statistic comparison.
-- Forecast drafts and editorial analysis.
-- Published forecast content cannot be silently edited or deleted. The result can be recorded only once as WIN, LOSS, or VOID and is written to the admin audit log.
-- Public pages only show published tournaments, fights, and forecasts.
+- Forecasts select the predicted winner from the two actual fighters in the fight card; arbitrary text entry is not used for the winner.
+- Forecasts support integer Telegram Stars prices, blurred public previews, server-side purchase checks, and permanent access for confirmed buyers.
+- User purchase history, purchase journal in the admin panel, and refund route through Telegram Stars.
+- Tournament, fight, and forecast deletion. Objects with paid forecasts are archived instead of physically erased so buyers retain access.
+- Published forecast content cannot be silently edited. The result can be recorded only once as WIN, LOSS, or VOID and is written to the admin audit log.
+- Public pages only show safe forecast metadata. Winner and analysis fields are sent only after free access or confirmed purchase.
 
 ## Database
 
@@ -69,6 +72,7 @@ ROUND tables:
 - `ufc_fighters`
 - `ufc_fights`
 - `ufc_forecasts`
+- `ufc_forecast_purchases`
 - `ufc_admin_audit`
 
 Existing `market_*` NFT tables and rows were not modified.
@@ -98,6 +102,8 @@ The repository includes `render.yaml` with these settings. Add the following env
 | `TELEGRAM_BOT_TOKEN` | The bot token from BotFather. Add it directly to Render, not to this repository or chat. |
 | `TELEGRAM_BOT_USERNAME` | Bot username without `@` |
 | `ADMIN_TELEGRAM_IDS` | `7800810111` |
+| `PAYMENTS_ENABLED` | Keep `false` until an eligible adult/legal entity has reviewed and taken responsibility for paid sales. |
+| `TELEGRAM_WEBHOOK_SECRET` | Random secret of at least 32 characters. Keep private in Render. |
 
 After deployment, open `https://YOUR-RENDER-SERVICE.onrender.com/api/health`. It should return `ok: true`, `databaseConfigured: true`, and `telegramConfigured: true`.
 
@@ -128,8 +134,17 @@ Run syntax checks with `npm run check` and unit tests with `npm test`.
 
 ROUND is a sports-information and editorial-analysis platform, **not a bookmaker**. It does not accept bets, calculate betting odds, receive deposits, or promise winning outcomes.
 
-Forecast prices may be entered as draft editorial metadata, but checkout, payment collection, and paid-content entitlement are deliberately not enabled. Paid access must not be activated until it is reviewed and operated by an eligible adult/legal entity in compliance with the applicable law, Telegram requirements, and payment-provider rules.
+The code includes Telegram Stars invoices, server-side `pre_checkout_query` / `successful_payment` verification, purchase entitlements, payment-support commands, and a refund route. The feature flag is deliberately `PAYMENTS_ENABLED=false` by default, and the Render blueprint keeps it disabled. Do not activate payment collection until an eligible adult/legal entity has reviewed and taken responsibility for the business, customer support, refunds, and applicable laws and platform requirements. The interface remains in preview/locked mode while this flag is off.
 
+
+## Forecast payment API
+
+- `GET /api/forecasts/:id` — public-safe locked preview, or full content for free forecasts and verified paid buyers.
+- `POST /api/forecasts/:id/invoice` — create a Telegram Stars invoice; requires verified Telegram identity and `PAYMENTS_ENABLED=true`.
+- `GET /api/my-forecasts` — verified user's paid forecasts.
+- `POST /api/telegram/webhook` — Telegram webhook with `pre_checkout_query` and `successful_payment` validation.
+- `GET /api/admin/purchases` — owner-only payment journal.
+- `POST /api/admin/purchases/:id/refund` — owner-only Telegram Stars refund.
 
 ## Fighter profile API
 
