@@ -261,7 +261,8 @@ app.get("/api/admin/tournaments/:id", requireAdmin, asyncRoute(async (req, res) 
 }));
 app.post("/api/admin/tournaments", requireAdmin, asyncRoute(async (req, res) => {
   const body = req.body || {};
-  const title = String(body.title || "").trim();
+  let title = String(body.title || "").trim();
+  if (title && !/^UFC\b/i.test(title)) title = "UFC " + title;
   const date = new Date(body.event_date);
   if (title.length < 2 || title.length > 140 || !Number.isFinite(date.getTime())) throw new HttpError(400, "Укажите название и корректную дату турнира.");
   const status = ["draft","published","finished","archived"].includes(body.status) ? body.status : "draft";
@@ -277,7 +278,7 @@ app.post("/api/admin/tournaments", requireAdmin, asyncRoute(async (req, res) => 
 app.patch("/api/admin/tournaments/:id", requireAdmin, asyncRoute(async (req, res) => {
   if (!uuidOk(req.params.id)) throw new HttpError(400, "Некорректный ID турнира.");
   const body = req.body || {}, patch = {};
-  if (body.title !== undefined) patch.title = String(body.title).trim().slice(0,140);
+  if (body.title !== undefined) { let title = String(body.title).trim(); if (title && !/^UFC\b/i.test(title)) title = "UFC " + title; patch.title = title.slice(0,140); }
   if (body.event_date !== undefined) {
     const date = new Date(body.event_date);
     if (!Number.isFinite(date.getTime())) throw new HttpError(400, "Некорректная дата.");

@@ -77,7 +77,7 @@ async function openEvent(id,admin=false) {
     main.innerHTML='<div class="page-head"><button class="back" id="back">←</button><div><h2>'+esc(event.title)+'</h2><p>Карточка турнира</p></div></div><section class="event-banner">'+(event.poster_url?'<img src="'+esc(event.poster_url)+'" alt="">':"")+'<p class="eyebrow">UFC · '+esc(event.status.toUpperCase())+'</p><h1>'+esc(event.title)+'</h1><p>'+date(event.event_date)+' · '+time(event.event_date)+' · '+esc([event.venue,event.location].filter(Boolean).join(", ")||"Место уточняется")+'</p></section><div class="section-title"><div><p class="eyebrow">OFFICIAL FIGHT CARD</p><h2>Поединки</h2></div><span>'+fights.length+' BOUTS</span></div>'+(admin?'<div class="admin-head"><h3>Карточка турнира</h3><button class="primary-btn" id="addFight">+ Добавить бой</button></div>':"")+'<div class="fight-list">'+(rows||empty("Карточка ещё не заполнена","Поединки появятся здесь после добавления администратором."))+'</div>';
     backButton(()=>admin?renderAdmin("tournaments"):renderEvents());
     document.querySelectorAll("[data-fight]").forEach(el=>el.addEventListener("click",()=>openFight(el.dataset.fight,admin)));
-    document.getElementById("addFight")?.addEventListener("click",()=>fightWizard(event.id));
+    document.getElementById("addFight")?.addEventListener("click",()=>fightWizard(event.id,fights.length+1));
   } catch(e) { say(e.message); admin?renderAdmin("tournaments"):renderEvents(); }
 }
 async function openFight(id,admin=false) {
@@ -91,6 +91,7 @@ function stat(label,left,right) {
 }
 function renderFight(f,admin=false) {
   const r=f.red_fighter||{},b=f.blue_fighter||{};
+  const forecastById=new Map((f.forecasts||[]).map(item=>[item.id,item]));
   const record=x=>[x.wins||0,x.losses||0,x.draws||0].join("–")+" · W–L–D";
   const list=(f.forecasts||[]).map(x=>{
     const price=Number(x.price_rub||0),result=x.result_status!=="pending"?'<span class="chip '+(x.result_status==="win"?"win":"loss")+'">'+esc(x.result_status.toUpperCase())+'</span>':'<span class="chip">ОЖИДАЕТСЯ</span>';
@@ -100,9 +101,18 @@ function renderFight(f,admin=false) {
   backButton(()=>openEvent(f.tournament_id,admin));
   document.getElementById("newForecast")?.addEventListener("click",()=>forecastForm(f));
   document.querySelectorAll(".forecast-open").forEach(button=>button.addEventListener("click",async()=>{
-    if(Number(button.dataset.price)>0){say("Платный доступ пока не подключён. Полный текст остаётся закрытым.");return;}
-    try {const x=await api("/api/forecasts/"+button.dataset.id);showModal(x.title,'<div class="forecast-pick">'+esc(x.prediction)+'</div><p class="field-hint">'+esc(x.teaser||"")+'</p><div style="white-space:pre-wrap;font-size:12px;line-height:1.7;color:#d1d1d8">'+esc(x.analysis)+'</div>');}
-    catch(e){say(e.message);}
+    if(Number(button.dataset.price)>0&&!admin){say("Платный доступ пока не подключён. Полный текст остаётся закрытым.");return;}
+    if(admin){
+      const item=forecastById.get(button.dataset.id);
+      if(item){
+        showModal(item.title,'<div class="forecast-pick">'+esc(item.prediction)+'</div><p class="field-hint">'+esc(item.teaser||"")+'</p><div style="white-space:pre-wrap;font-size:12px;line-height:1.7;color:#d1d1d8">'+esc(item.analysis)+'</div>');
+      }
+      return;
+    }
+    try {
+      const item=await api("/api/forecasts/"+button.dataset.id);
+      showModal(item.title,'<div class="forecast-pick">'+esc(item.prediction)+'</div><p class="field-hint">'+esc(item.teaser||"")+'</p><div style="white-space:pre-wrap;font-size:12px;line-height:1.7;color:#d1d1d8">'+esc(item.analysis)+'</div>');
+    } catch(e) { say(e.message); }
   }));
 }
 function modalField(label,id,value="",type="text",hint="") {
@@ -200,7 +210,7 @@ async function editFighterForm(fighter) {
     catch(e){say(e.message);button.disabled=false;button.textContent="Сохранить";}
   };
 }
-async function fighterWizard(tournamentId) {
+async function fighterWizard(tournamentId,suggestedOrder=1) {
   try {
     const fighters=await api("/api/admin/fighters");let step=0;const ids=[];
     const renderStep=()=>{
@@ -218,7 +228,7 @@ async function fighterWizard(tournamentId) {
       };
     };
     const renderFightStep=()=>{
-      showModal("Параметры поединка",'<span class="step">ШАГ 3 ИЗ 3</span>'+modalField("Порядок боя в карточке","fightOrder","1","number","1 — главный бой, далее по порядку.")+modalField("Весовая категория","fightWeight","","text","Например: Lightweight")+'<div class="field"><label for="fightRounds">Количество раундов</label><select id="fightRounds"><option value="3">3 раунда</option><option value="5">5 раундов</option></select></div><div class="field"><label><input type="checkbox" id="fightMain" style="width:auto;margin-right:8px">Главный бой турнира</label></div><div class="form-actions"><button class="secondary-btn" id="cancelWizard">Отмена</button><button class="primary-btn" id="saveFight">Создать бой</button></div>');
+      showModal("Параметры поединка",'<span class="step">ШАГ 3 ИЗ 3</span>'+modalField("Порядок боя в карточке","fightOrder",String(suggestedOrder),"number","1 — главный бой, далее по порядку.")+modalField("Весовая категория","fightWeight","","text","Например: Lightweight")+'<div class="field"><label for="fightRounds">Количество раундов</label><select id="fightRounds"><option value="3">3 раунда</option><option value="5">5 раундов</option></select></div><div class="field"><label><input type="checkbox" id="fightMain" style="width:auto;margin-right:8px">Главный бой турнира</label></div><div class="form-actions"><button class="secondary-btn" id="cancelWizard">Отмена</button><button class="primary-btn" id="saveFight">Создать бой</button></div>');
       document.getElementById("cancelWizard").onclick=closeModal;
       document.getElementById("saveFight").onclick=async()=>{
         const button=document.getElementById("saveFight");button.disabled=true;button.textContent="Создание…";
