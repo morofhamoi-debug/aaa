@@ -1,0 +1,124 @@
+# ROUND — UFC Analytics Telegram Mini App
+
+ROUND is a mobile-first Telegram Mini App for UFC tournament cards, fighter profiles, side-by-side statistics, and independent editorial fight analysis.
+
+The project is designed for:
+- **Render Web Service** — Node.js application server and API.
+- **Supabase** — PostgreSQL database and Storage for tournament posters and fighter portraits.
+- **Telegram Mini Apps** — user identity via signed `initData`; no email/password login.
+
+## Implemented
+
+- Upcoming UFC tournament list.
+- Owner-only admin panel (default Telegram owner ID: `7800810111`).
+- Create, edit, publish, finish, and archive tournaments.
+- Upload a tournament poster.
+- Add a fight in three steps: red-corner fighter → blue-corner fighter → fight details.
+- Select an existing fighter from the database, or create a new profile.
+- Upload transparent PNG/WebP fighter cutouts (JPEG is also supported).
+- Edit saved fighter profiles, photos, and stats.
+- Paste fighter characteristics in one multiline column, in this fixed order:
+  1. Full name
+  2. Height (cm)
+  3. Weight (kg)
+  4. Age
+  5. Reach (cm)
+  6. Stance
+  7. Wins
+  8. Losses
+  9. Draws
+
+  Example:
+  ```text
+  Rahman Abdulaizov
+  172
+  66
+  28
+  178
+  Orthodox
+  14
+  3
+  0
+  ```
+
+  Reach and stance may be left blank. The app checks numeric ranges before saving.
+- Fight detail page with two fighters displayed side-by-side and symmetric statistic comparison.
+- Forecast drafts and editorial analysis.
+- Published forecast content cannot be silently edited or deleted. The result can be recorded only once as WIN, LOSS, or VOID and is written to the admin audit log.
+- Public pages only show published tournaments, fights, and forecasts.
+
+## Database
+
+The connected Supabase project already has the additive UFC schema applied:
+
+- Project name: `Нфт`
+- Project reference: `jdcypiuvykyfqfyllsji`
+- Region: `eu-west-1`
+- API URL: `https://jdcypiuvykyfqfyllsji.supabase.co`
+
+New tables:
+- `ufc_users`
+- `ufc_tournaments`
+- `ufc_fighters`
+- `ufc_fights`
+- `ufc_forecasts`
+- `ufc_admin_audit`
+
+Existing `market_*` NFT tables and rows were not modified.
+
+The UFC tables have RLS enabled, no direct privileges for `anon` or `authenticated`, and server-side access for the Supabase service role. The secret service-role key belongs only in Render environment variables. Never put it in `public/`, commit it to GitHub, or send it in chat.
+
+The full database setup SQL is in `supabase/setup.sql`. The app creates the public-read Storage bucket `ufc-media` on the first successful admin image upload. Uploads themselves are accepted only from the verified owner session.
+
+## Render deployment
+
+Connect `morofhamoi-debug/aaa` to a new **Web Service** in Render.
+
+| Setting | Value |
+|---|---|
+| Runtime | Node |
+| Build command | `npm install` |
+| Start command | `npm start` |
+| Health check path | `/api/health` |
+| Node version | 22 |
+
+The repository includes `render.yaml` with these settings. Add the following environment variables in Render:
+
+| Variable | Value |
+|---|---|
+| `SUPABASE_URL` | `https://jdcypiuvykyfqfyllsji.supabase.co` |
+| `SUPABASE_SERVICE_ROLE_KEY` | The server-side service-role/secret key copied from Supabase Settings → API Keys. Do not use the publishable or anon key. |
+| `TELEGRAM_BOT_TOKEN` | The bot token from BotFather. Add it directly to Render, not to this repository or chat. |
+| `TELEGRAM_BOT_USERNAME` | Bot username without `@` |
+| `ADMIN_TELEGRAM_IDS` | `7800810111` |
+
+After deployment, open `https://YOUR-RENDER-SERVICE.onrender.com/api/health`. It should return `ok: true`, `databaseConfigured: true`, and `telegramConfigured: true`.
+
+## Connect Telegram
+
+1. Deploy the Render Web Service and copy its HTTPS address.
+2. Open BotFather and select the bot whose token is stored in `TELEGRAM_BOT_TOKEN`.
+3. Configure the bot's Main Mini App / Menu Button URL to the Render HTTPS address.
+4. Launch the Mini App from that Telegram bot.
+
+The frontend sends the raw `Telegram.WebApp.initData` to the server. The server verifies Telegram's HMAC-SHA256 signature and timestamp before accepting the user identity or owner actions. It does not trust `initDataUnsafe` or a client-supplied Telegram ID.
+
+## Local development
+
+Requires Node.js 22+.
+
+1. Copy `.env.example` to `.env`.
+2. Fill `SUPABASE_SERVICE_ROLE_KEY` and `TELEGRAM_BOT_TOKEN` locally.
+3. Run `npm install`.
+4. Run `npm start`.
+5. Open `http://localhost:10000`.
+
+Real Telegram authentication and owner actions require launching the app from Telegram with a valid `initData`.
+
+Run unit checks with `npm test`.
+
+## Important product boundary
+
+ROUND is a sports-information and editorial-analysis platform, **not a bookmaker**. It does not accept bets, calculate betting odds, receive deposits, or promise winning outcomes.
+
+Forecast prices may be entered as draft editorial metadata, but checkout, payment collection, and paid-content entitlement are deliberately not enabled. Paid access must not be activated until it is reviewed and operated by an eligible adult/legal entity in compliance with the applicable law, Telegram requirements, and payment-provider rules.
