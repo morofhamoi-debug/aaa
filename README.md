@@ -62,7 +62,7 @@ The connected Supabase project already has the additive UFC schema applied:
 - Region: `eu-west-1`
 - API URL: `https://jdcypiuvykyfqfyllsji.supabase.co`
 
-New tables:
+ROUND tables:
 - `ufc_users`
 - `ufc_tournaments`
 - `ufc_fighters`
@@ -121,7 +121,7 @@ Requires Node.js 22+.
 
 Real Telegram authentication and owner actions require launching the app from Telegram with a valid `initData`.
 
-Run unit checks with `npm test`.
+Run syntax checks with `npm run check` and unit tests with `npm test`.
 
 ## Important product boundary
 

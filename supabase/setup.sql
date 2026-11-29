@@ -62,7 +62,7 @@ alter table public.ufc_fighters
   add column if not exists organization text,
   add column if not exists extra_info text;
 
-do $
+do $$
 begin
   if not exists (select 1 from pg_constraint where conname='ufc_fighters_ko_wins_nonnegative' and conrelid='public.ufc_fighters'::regclass) then
     alter table public.ufc_fighters add constraint ufc_fighters_ko_wins_nonnegative check (ko_wins >= 0);
@@ -76,7 +76,7 @@ begin
   if not exists (select 1 from pg_constraint where conname='ufc_fighters_extra_info_length' and conrelid='public.ufc_fighters'::regclass) then
     alter table public.ufc_fighters add constraint ufc_fighters_extra_info_length check (extra_info is null or char_length(extra_info) <= 4000);
   end if;
-end $;
+end $$;
 
 create index if not exists ufc_fighters_name_idx on public.ufc_fighters (lower(full_name));
 create index if not exists ufc_fighters_weight_class_idx on public.ufc_fighters (weight_class);
