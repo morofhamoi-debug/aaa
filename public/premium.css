@@ -275,3 +275,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 @media(max-width:680px){
   .forecast-lock-layer .primary-btn{font-size:11px;padding:12px}
 }
+
+.terms-copy{max-width:330px;padding:12px;border:1px solid var(--line);border-radius:11px;background:#131318;color:#c5c5ce;font-size:10px;line-height:1.55;text-align:left}
+.terms-check{display:flex;align-items:flex-start;gap:9px;width:100%;max-width:340px;padding:10px 0;color:#ddd;font-size:11px;line-height:1.45;text-align:left}
+.terms-check input{flex:0 0 auto;width:17px;height:17px;margin:0;accent-color:#e34c58}
