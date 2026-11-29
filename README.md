@@ -79,7 +79,7 @@ Existing `market_*` NFT tables and rows were not modified.
 
 The UFC tables have RLS enabled, no direct privileges for `anon` or `authenticated`, and server-side access for the Supabase service role. The Supabase `sb_secret_...` key is preferred; the legacy `service_role` JWT is also supported. Put either one only in Render environment variables. Never put it in `public/`, commit it to GitHub, or send it in chat. The server sends new `sb_secret_...` keys in the `apikey` header only, while retaining the legacy JWT header for older keys.
 
-The full database setup SQL is in `supabase/setup.sql`. The app creates the public-read Storage bucket `ufc-media` on the first successful admin image upload. Uploads themselves are accepted only from the verified owner session.
+The full database setup SQL is in `supabase/setup.sql`. Incremental migrations for Telegram Stars purchases and the forecast result timestamp are in `supabase/migrations/`. The app creates the public-read Storage bucket `ufc-media` on the first successful admin image upload. Uploads themselves are accepted only from the verified owner session.
 
 ## Render deployment
 
