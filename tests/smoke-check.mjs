@@ -191,17 +191,14 @@ test("ROUND Stars orders lock atomically before Telegram can charge", async () =
 });
 
 
-test("ROUND opens the native Telegram Stars invoice directly after the pay action", async () => {
+test("ROUND opens the native Telegram Stars invoice directly after terms acceptance", async () => {
   const appSource = await readFile(new URL("../public/app.js", import.meta.url), "utf8");
-  assert.ok(
-    appSource.includes('document.getElementById("modalBuyForecast")?.addEventListener("click",event=>buyForecast(id,event.currentTarget))'),
-    "the locked forecast pay button must start invoice creation directly"
-  );
-  assert.ok(
-    appSource.includes('document.querySelectorAll(".forecast-buy").forEach(button=>button.addEventListener("click",()=>buyForecast(button.dataset.id,button)))'),
-    "the fight-card pay button must also start invoice creation directly"
-  );
+  assert.ok(appSource.includes('const terms=document.getElementById("purchaseTerms")'), "the terms checkbox must be part of the locked forecast screen");
+  assert.ok(appSource.includes('terms?.addEventListener("change",()=>{if(payButton)payButton.disabled=!terms.checked||!state.paymentsEnabled;})'), "payment must stay disabled until terms are accepted");
+  assert.ok(appSource.includes('payButton?.addEventListener("click",event=>buyForecast(id,event.currentTarget))'), "the pay action must start invoice creation directly");
+  assert.ok(appSource.includes('document.querySelectorAll(".forecast-buy").forEach(button=>button.addEventListener("click",()=>openForecast(button.dataset.id)))'), "the fight-card action must open the forecast and its terms");
   assert.ok(appSource.includes("tg.openInvoice(invoice.invoice_url"), "the native Telegram invoice must be opened");
-  assert.ok(appSource.includes('body:{terms_accepted:true}'), "the explicit pay action must record the purchase terms acceptance");
+  assert.ok(appSource.includes('body:{terms_accepted:true}'), "the accepted terms must be recorded server-side");
+  assert.ok(appSource.includes('if (!document.getElementById("purchaseTerms")?.checked)'), "the client must refuse checkout without terms acceptance");
   assert.ok(!appSource.includes('showModal("Подтверждение покупки"'), "no second in-app confirmation screen should appear");
 });
