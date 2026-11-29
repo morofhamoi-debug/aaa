@@ -49,9 +49,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 .page-head h2{font-size:23px;letter-spacing:-.4px}
 .back{background:var(--panel-2);border-color:var(--line)}
 .fighter-panel.blue,.fighter-panel.blue .fighter-photo{background:var(--panel)}
-.fighter-panel.blue .corner{background:#321315;color:#ff9ba0}
 .fighter-photo{background:#151515}
-.corner{background:#321315;color:#ff9ba0}
 .showdown{gap:14px}
 .stats-title{border-color:var(--line)}
 .stat-row{border-color:#292929}
