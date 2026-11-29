@@ -189,3 +189,19 @@ test("ROUND Stars orders lock atomically before Telegram can charge", async () =
   assert.ok(serverSource.includes('req.body?.terms_accepted !== true'), "terms acceptance must be validated server-side");
   assert.ok(serverSource.includes("terms_accepted_at"), "terms acceptance timestamp must be recorded");
 });
+
+
+test("ROUND opens the native Telegram Stars invoice directly after the pay action", async () => {
+  const appSource = await readFile(new URL("../public/app.js", import.meta.url), "utf8");
+  assert.ok(
+    appSource.includes('document.getElementById("modalBuyForecast")?.addEventListener("click",event=>buyForecast(id,event.currentTarget))'),
+    "the locked forecast pay button must start invoice creation directly"
+  );
+  assert.ok(
+    appSource.includes('document.querySelectorAll(".forecast-buy").forEach(button=>button.addEventListener("click",()=>buyForecast(button.dataset.id,button)))'),
+    "the fight-card pay button must also start invoice creation directly"
+  );
+  assert.ok(appSource.includes("tg.openInvoice(invoice.invoice_url"), "the native Telegram invoice must be opened");
+  assert.ok(appSource.includes('body:{terms_accepted:true}'), "the explicit pay action must record the purchase terms acceptance");
+  assert.ok(!appSource.includes('showModal("Подтверждение покупки"'), "no second in-app confirmation screen should appear");
+});
