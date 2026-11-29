@@ -232,3 +232,11 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 .event-org{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;min-height:25px;padding:4px 8px;border:1px solid #6f2028;border-radius:6px;background:#351116;color:#ff858d;font-size:10px;font-weight:950;letter-spacing:1px}
 .event-art{height:126px}
 @media(max-width:680px){#mainView{padding-top:10px}.event-art{height:112px}.event-title-row{gap:8px}.event-title-row h3{font-size:15px}}
+
+/* Минимальный экран базы бойцов: только поиск и список карточек */
+.fighter-library-minimal{padding:10px 0 20px;animation:page-in .22s ease both}
+.fighter-library-minimal .fighter-search{width:100%;height:46px;margin:0 0 14px}
+.fighter-library-minimal .fighter-grid{margin-top:0}
+.fighter-library-minimal .empty{min-height:145px;display:grid;place-items:center;align-content:center;padding:24px}
+.fighter-library-minimal .empty h3{margin:0;font-size:15px}
+.fighter-search-skeleton{height:46px;margin-bottom:14px;border-radius:11px}

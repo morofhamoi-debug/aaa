@@ -213,21 +213,20 @@ export function createFighterManager(deps) {
     const term = search.trim().toLocaleLowerCase("ru");
     const items = cache.filter(f => [f.full_name, f.nickname, f.nationality, f.city, f.organization, f.weight_class]
       .some(x => String(x || "").toLocaleLowerCase("ru").includes(term)));
-    const names = items.map(f => '<button class="fighter-name-pill" data-open-fighter="' + esc(f.id) + '">' + esc(f.full_name) + '</button>').join("");
     const cards = items.map(f => '<button class="fighter-card" data-open-fighter="' + esc(f.id) + '">' +
       '<span class="fighter-card-photo">' + avatar(f.photo_url, f.full_name) + '<span class="fighter-card-open">↗</span></span>' +
       '<span class="fighter-card-copy"><span class="fighter-card-kicker">' + esc(f.organization || "ПРОФИЛЬ БОЙЦА") + '</span>' +
       '<strong>' + esc(f.full_name) + '</strong><span class="fighter-card-nickname">' + esc(f.nickname ? "“" + f.nickname + "”" : [f.nationality, f.city].filter(Boolean).join(" · ") || "Карточка бойца") + '</span>' +
       '<span class="fighter-card-meta">' + esc(f.weight_class || "Категория не указана") + '<span>' + [f.wins || 0, f.losses || 0, f.draws || 0].join("–") + '</span></span></span></button>').join("");
-    root.querySelector("#fighterNameStrip").innerHTML = names || '<span class="muted-copy">Совпадений нет</span>';
-    root.querySelector("#fighterCards").innerHTML = cards || '<div class="empty"><div class="empty-icon">+</div><h3>' + (term ? "Ничего не найдено" : "Пока нет бойцов") + '</h3><p>' + (term ? "Измени поисковый запрос." : (isAdmin() ? "Добавь первого бойца, чтобы создать базу профилей." : "Профили появятся здесь после добавления владельцем платформы.")) + '</p></div>';
-    root.querySelector("#fighterCount").textContent = items.length + (items.length === 1 ? " ПРОФИЛЬ" : " ПРОФИЛЕЙ");
+    root.querySelector("#fighterCards").innerHTML = cards || (term
+      ? '<div class="empty"><h3>Ничего не найдено</h3></div>'
+      : '<div class="empty"><h3>Пока нет бойцов</h3></div>');
     root.querySelectorAll("[data-open-fighter]").forEach(button => button.addEventListener("click", () => { haptic(); openProfile(button.dataset.openFighter); }));
   }
 
   async function renderList() {
     setNav("fighters");
-    main.innerHTML = '<section class="section"><div class="section-title"><div><p class="eyebrow">БАЗА БОЙЦОВ</p><h2>Бойцы</h2></div><span>ЗАГРУЗКА</span></div><div class="skeleton"></div></section>';
+    main.innerHTML = '<section class="fighter-library"><div class="fighter-search-skeleton skeleton"></div><div class="skeleton"></div></section>';
     try {
       cache = [];
       let offset = 0;
@@ -240,19 +239,13 @@ export function createFighterManager(deps) {
         offset += page.length;
       } while (page.length === pageSize);
       main.innerHTML =
-        '<section class="fighter-library">' +
-          '<div class="fighter-library-heading"><div><p class="eyebrow">БАЗА БОЙЦОВ</p><h1>База <em>бойцов.</em></h1><p>Профили, статистика и спортивные характеристики в одном месте.</p></div>' +
-          (isAdmin() ? '<button class="primary-btn" id="addFighter">+ Добавить бойца</button>' : '') +
-          '</div>' +
-          '<div class="fighter-toolbar"><label class="fighter-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"></circle><path d="m16 16 5 5"></path></svg><input id="fighterSearch" type="search" placeholder="Поиск по имени, стране, организации..." autocomplete="off"></label><span id="fighterCount"></span></div>' +
-          '<div class="fighter-strip-heading"><span>БЫСТРЫЙ ДОСТУП</span><span>ВЫБЕРИ ПРОФИЛЬ</span></div>' +
-          '<div class="fighter-name-strip" id="fighterNameStrip"></div>' +
+        '<section class="fighter-library fighter-library-minimal">' +
+          '<label class="fighter-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"></circle><path d="m16 16 5 5"></path></svg><input id="fighterSearch" type="search" placeholder="Поиск бойцов..." autocomplete="off"></label>' +
           '<div class="fighter-grid" id="fighterCards"></div>' +
         '</section>';
       const root = main.querySelector(".fighter-library");
       paintList(root);
       root.querySelector("#fighterSearch").addEventListener("input", event => paintList(root, event.target.value));
-      root.querySelector("#addFighter")?.addEventListener("click", () => create(() => renderList()));
     } catch (error) {
       main.innerHTML = '<div class="empty"><div class="empty-icon">!</div><h3>Не удалось загрузить базу</h3><p>' + esc(error.message || "Проверь подключение к серверу.") + '</p><button class="secondary-btn" id="retryFighters">Повторить</button></div>';
       main.querySelector("#retryFighters")?.addEventListener("click", renderList);
