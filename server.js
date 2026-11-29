@@ -168,8 +168,75 @@ function parseFighterCharacteristics(text) {
     draws: lines[8] ? num(8, "ничьи", true, 0, 1000) : 0
   };
 }
+function fighterText(value, label, maxLength) {
+  const result = String(value ?? "").trim();
+  if (result.length > maxLength) throw new HttpError(400, "Поле «" + label + "» слишком длинное.");
+  return result || null;
+}
+function fighterNumber(value, label, options = {}) {
+  const { min = 0, max = 10000, integer = true, defaultValue = null } = options;
+  if (value === undefined || value === null || value === "") return defaultValue;
+  const result = Number(String(value).replace(",", "."));
+  if (!Number.isFinite(result) || (integer && !Number.isInteger(result)) || result < min || result > max) {
+    throw new HttpError(400, "Проверь значение поля «" + label + "».");
+  }
+  return result;
+}
+function normalizeFighterPayload(body = {}) {
+  if (typeof body.characteristics_text === "string" && !String(body.full_name || "").trim()) {
+    const legacy = parseFighterCharacteristics(body.characteristics_text);
+    const ko_wins = fighterNumber(body.ko_wins, "победы KO/TKO", { min: 0, max: 1000, defaultValue: 0 });
+    const submission_wins = fighterNumber(body.submission_wins, "победы сабмишеном", { min: 0, max: 1000, defaultValue: 0 });
+    if (ko_wins + submission_wins > legacy.wins) {
+      throw new HttpError(400, "Победы KO/TKO и сабмишеном не могут превышать общее число побед.");
+    }
+    return {
+      ...legacy,
+      nickname: fighterText(body.nickname, "прозвище", 80),
+      nationality: fighterText(body.nationality, "страна", 80),
+      city: fighterText(body.city, "город", 100),
+      weight_class: fighterText(body.weight_class, "весовая категория", 80),
+      organization: fighterText(body.organization, "организация", 100),
+      ko_wins, submission_wins,
+      bio: fighterText(body.bio, "биография", 4000),
+      extra_info: fighterText(body.extra_info, "дополнительная информация", 4000),
+      photo_url: fighterText(body.photo_url, "фотография", 2048),
+      photo_path: fighterText(body.photo_path, "путь фотографии", 512)
+    };
+  }
+  const full_name = String(body.full_name || "").trim();
+  if (full_name.length < 2 || full_name.length > 100) {
+    throw new HttpError(400, "Имя и фамилия должны содержать от 2 до 100 символов.");
+  }
+  const wins = fighterNumber(body.wins, "победы", { min: 0, max: 1000, defaultValue: 0 });
+  const losses = fighterNumber(body.losses, "поражения", { min: 0, max: 1000, defaultValue: 0 });
+  const draws = fighterNumber(body.draws, "ничьи", { min: 0, max: 1000, defaultValue: 0 });
+  const ko_wins = fighterNumber(body.ko_wins, "победы KO/TKO", { min: 0, max: 1000, defaultValue: 0 });
+  const submission_wins = fighterNumber(body.submission_wins, "победы сабмишеном", { min: 0, max: 1000, defaultValue: 0 });
+  if (ko_wins + submission_wins > wins) {
+    throw new HttpError(400, "Победы KO/TKO и сабмишеном не могут превышать общее число побед.");
+  }
+  return {
+    full_name,
+    nickname: fighterText(body.nickname, "прозвище", 80),
+    photo_url: fighterText(body.photo_url, "фотография", 2048),
+    photo_path: fighterText(body.photo_path, "путь фотографии", 512),
+    height_cm: fighterNumber(body.height_cm, "рост", { min: 120, max: 230, defaultValue: null }),
+    weight_kg: fighterNumber(body.weight_kg, "вес", { min: 30, max: 200, integer: false, defaultValue: null }),
+    age_years: fighterNumber(body.age_years, "возраст", { min: 18, max: 60, defaultValue: null }),
+    reach_cm: fighterNumber(body.reach_cm, "размах рук", { min: 120, max: 250, defaultValue: null }),
+    stance: fighterText(body.stance, "стойка", 40),
+    wins, losses, draws, ko_wins, submission_wins,
+    nationality: fighterText(body.nationality, "страна", 80),
+    city: fighterText(body.city, "город", 100),
+    weight_class: fighterText(body.weight_class, "весовая категория", 80),
+    organization: fighterText(body.organization, "организация", 100),
+    bio: fighterText(body.bio, "биография", 4000),
+    extra_info: fighterText(body.extra_info, "дополнительная информация", 4000)
+  };
+}
 const uuidOk = value => /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(value || ""));
-const fighterCols = "id,full_name,nickname,photo_url,height_cm,weight_kg,age_years,reach_cm,stance,wins,losses,draws,nationality,bio";
+const fighterCols = "id,full_name,nickname,photo_url,photo_path,height_cm,weight_kg,age_years,reach_cm,stance,wins,losses,draws,ko_wins,submission_wins,nationality,city,weight_class,organization,bio,extra_info,created_at,updated_at";
 const fightCols = "id,tournament_id,card_order,is_main_event,weight_class,rounds,status,result_text,red_fighter_id,blue_fighter_id,red_fighter:ufc_fighters!ufc_fights_red_fighter_id_fkey(" + fighterCols + "),blue_fighter:ufc_fighters!ufc_fights_blue_fighter_id_fkey(" + fighterCols + ")";
 
 async function tournamentDetail(id, allowDraft = false) {
@@ -302,34 +369,85 @@ app.patch("/api/admin/tournaments/:id", requireAdmin, asyncRoute(async (req, res
   res.json(row);
 }));
 
+app.get("/api/fighters", asyncRoute(async (req, res) => {
+  const search = String(req.query.q || "").trim().replace(/[,*()."]/g, "").replace(/\s+/g, " ").slice(0, 100);
+  const limit = Math.max(1, Math.min(250, Number.parseInt(req.query.limit, 10) || 250));
+  const offset = Math.max(0, Number.parseInt(req.query.offset, 10) || 0);
+  const params = { select: fighterCols, order: "full_name.asc", limit: String(limit), offset: String(offset) };
+  if (search) {
+    const pattern = "*" + search + "*";
+    params.or = "(full_name.ilike." + pattern + ",nickname.ilike." + pattern +
+      ",nationality.ilike." + pattern + ",city.ilike." + pattern +
+      ",organization.ilike." + pattern + ",weight_class.ilike." + pattern + ")";
+  }
+  const rows = await dbGet("ufc_fighters", params);
+  res.json(Array.isArray(rows) ? rows : []);
+}));
+app.get("/api/fighters/:id", asyncRoute(async (req, res) => {
+  if (!uuidOk(req.params.id)) throw new HttpError(400, "Некорректный ID бойца.");
+  const fighter = await dbOne("ufc_fighters", { select: fighterCols, id: "eq." + req.params.id });
+  if (!fighter) throw new HttpError(404, "Боец не найден.");
+  res.json(fighter);
+}));
+
 app.get("/api/admin/fighters", requireAdmin, asyncRoute(async (req, res) => {
-  const search = String(req.query.q || "").trim().replace(/[,*()]/g, "");
+  const search = String(req.query.q || "").trim().replace(/[,*()."]/g, "").replace(/\s+/g, " ").slice(0, 100);
   const params = { select: "*", order: "full_name.asc", limit: "500" };
   if (search) params.full_name = "ilike.*" + search + "*";
   const rows = await dbGet("ufc_fighters", params);
   res.json(Array.isArray(rows) ? rows : []);
 }));
+async function removeFighterPhoto(photoPath) {
+  if (!photoPath || !String(photoPath).startsWith("fighters/")) return;
+  try {
+    requireDb();
+    const headers = { apikey: SUPABASE_KEY };
+    if (!SUPABASE_KEY.startsWith("sb_secret_")) headers.Authorization = "Bearer " + SUPABASE_KEY;
+    const encoded = String(photoPath).split("/").map(encodeURIComponent).join("/");
+    const response = await fetch(SUPABASE_URL + "/storage/v1/object/ufc-media/" + encoded, { method: "DELETE", headers });
+    if (!response.ok && response.status !== 404) console.warn("Fighter photo cleanup failed:", response.status);
+  } catch (error) {
+    console.warn("Fighter photo cleanup failed:", error.message);
+  }
+}
 app.post("/api/admin/fighters", requireAdmin, asyncRoute(async (req, res) => {
-  const body = req.body || {}, stats = parseFighterCharacteristics(body.characteristics_text || "");
-  const row = await dbInsert("ufc_fighters", {
-    ...stats, nickname: String(body.nickname || "").trim().slice(0,80) || null,
-    nationality: String(body.nationality || "").trim().slice(0,80) || null,
-    bio: String(body.bio || "").trim().slice(0,3000) || null,
-    photo_url: body.photo_url || null, photo_path: body.photo_path || null
-  });
+  const payload = normalizeFighterPayload(req.body || {});
+  const row = await dbInsert("ufc_fighters", payload);
   await audit(req.telegramUser.id, "fighter_created", "fighter", row.id, { full_name: row.full_name });
   res.status(201).json(row);
 }));
 app.patch("/api/admin/fighters/:id", requireAdmin, asyncRoute(async (req, res) => {
   if (!uuidOk(req.params.id)) throw new HttpError(400, "Некорректный ID бойца.");
-  const body = req.body || {}, patch = {};
-  if (body.characteristics_text !== undefined) Object.assign(patch, parseFighterCharacteristics(body.characteristics_text));
-  for (const key of ["nickname","nationality","bio","photo_url","photo_path"]) if (body[key] !== undefined) patch[key] = body[key] || null;
+  const current = await dbOne("ufc_fighters", { select: fighterCols, id: "eq." + req.params.id });
+  if (!current) throw new HttpError(404, "Боец не найден.");
+  const body = req.body || {};
+  const patch = normalizeFighterPayload(
+    body.characteristics_text !== undefined ? body : { ...current, ...body }
+  );
   patch.updated_at = new Date().toISOString();
   const row = await dbPatch("ufc_fighters", { id: "eq." + req.params.id }, patch);
   if (!row) throw new HttpError(404, "Боец не найден.");
+  if (current.photo_path && current.photo_path !== row.photo_path) await removeFighterPhoto(current.photo_path);
   await audit(req.telegramUser.id, "fighter_updated", "fighter", row.id, { full_name: row.full_name });
   res.json(row);
+}));
+app.delete("/api/admin/fighters/:id", requireAdmin, asyncRoute(async (req, res) => {
+  if (!uuidOk(req.params.id)) throw new HttpError(400, "Некорректный ID бойца.");
+  const fighter = await dbOne("ufc_fighters", { select: "id,full_name,photo_path", id: "eq." + req.params.id });
+  if (!fighter) throw new HttpError(404, "Боец не найден.");
+  const [redFight, blueFight] = await Promise.all([
+    dbOne("ufc_fights", { select: "id", red_fighter_id: "eq." + req.params.id }),
+    dbOne("ufc_fights", { select: "id", blue_fighter_id: "eq." + req.params.id })
+  ]);
+  if (redFight || blueFight) {
+    throw new HttpError(409, "Нельзя удалить бойца: он уже добавлен в карточку одного или нескольких турниров.");
+  }
+  await supa(restPath("ufc_fighters", { id: "eq." + req.params.id }), {
+    method: "DELETE", headers: { Prefer: "return=representation" }
+  });
+  await removeFighterPhoto(fighter.photo_path);
+  await audit(req.telegramUser.id, "fighter_deleted", "fighter", fighter.id, { full_name: fighter.full_name });
+  res.status(204).end();
 }));
 
 app.post("/api/admin/upload", requireAdmin, asyncRoute(async (req, res) => {
@@ -448,4 +566,4 @@ app.use((error, req, res, next) => {
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
   app.listen(PORT, "0.0.0.0", () => console.log("ROUND UFC Mini App listening on " + PORT));
 }
-export { app, verifyTelegramInitData, parseFighterCharacteristics, slugify };
+export { app, verifyTelegramInitData, parseFighterCharacteristics, normalizeFighterPayload, slugify };

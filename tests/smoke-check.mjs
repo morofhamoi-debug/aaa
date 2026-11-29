@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
-import { verifyTelegramInitData, parseFighterCharacteristics, slugify } from "../server.js";
+import { verifyTelegramInitData, parseFighterCharacteristics, normalizeFighterPayload, slugify } from "../server.js";
 
 function signedInitData(botToken, user, timestamp = Math.floor(Date.now() / 1000)) {
   const params = new URLSearchParams();
@@ -79,4 +79,64 @@ test("Telegram initData rejects an expired payload", () => {
   const old = Math.floor(Date.now() / 1000) - 90000;
   const initData = signedInitData(token, { id: 12345, first_name: "Test" }, old);
   assert.throws(() => verifyTelegramInitData(initData, token));
+});
+
+test("structured fighter profile accepts all extended fields", () => {
+  const result = normalizeFighterPayload({
+    full_name: "Тестовый Боец",
+    nickname: "The Test",
+    age_years: "29",
+    height_cm: "181",
+    weight_kg: "77.5",
+    reach_cm: "188",
+    stance: "Правша",
+    wins: "20",
+    losses: "3",
+    draws: "1",
+    ko_wins: "8",
+    submission_wins: "5",
+    nationality: "Россия",
+    city: "Краснодар",
+    weight_class: "Полусредний вес",
+    organization: "UFC",
+    bio: "Профессиональный боец.",
+    extra_info: "Тренировочный зал и достижения."
+  });
+  assert.equal(result.full_name, "Тестовый Боец");
+  assert.equal(result.weight_kg, 77.5);
+  assert.equal(result.ko_wins, 8);
+  assert.equal(result.submission_wins, 5);
+  assert.equal(result.city, "Краснодар");
+  assert.equal(result.weight_class, "Полусредний вес");
+  assert.equal(result.organization, "UFC");
+});
+
+test("fighter profile rejects finish counts above total wins", () => {
+  assert.throws(() => normalizeFighterPayload({
+    full_name: "Test Fighter",
+    wins: 10,
+    losses: 1,
+    draws: 0,
+    ko_wins: 7,
+    submission_wins: 4
+  }), /не могут превышать/);
+});
+
+test("fighter profile rejects invalid physical values", () => {
+  assert.throws(() => normalizeFighterPayload({
+    full_name: "Test Fighter", wins: 0, losses: 0, draws: 0,
+    ko_wins: 0, submission_wins: 0, weight_kg: 15
+  }));
+});
+
+test("legacy fighter text is still accepted by the structured normalizer", () => {
+  const result = normalizeFighterPayload({
+    characteristics_text: "Тестовый Боец\n180\n77\n29\n182\nПравша\n12\n2\n0",
+    nationality: "Россия",
+    city: "Москва",
+    organization: "UFC"
+  });
+  assert.equal(result.full_name, "Тестовый Боец");
+  assert.equal(result.wins, 12);
+  assert.equal(result.city, "Москва");
 });

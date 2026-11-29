@@ -4,8 +4,10 @@ ROUND is a mobile-first Telegram Mini App for UFC tournament cards, fighter prof
 
 The project is designed for:
 - **Render Web Service** — Node.js application server and API.
-- **Supabase** — PostgreSQL database and Storage for tournament posters and fighter portraits.
+- **Supabase** — PostgreSQL database and Storage for fighter portraits and tournament posters.
 - **Telegram Mini Apps** — user identity via signed `initData`; no email/password login.
+
+The visual system uses a restrained black-and-red palette, a responsive fighter roster, inline SVG navigation, grouped profile forms, and dedicated fighter detail pages.
 
 ## Implemented
 
@@ -16,8 +18,12 @@ The project is designed for:
 - Add a fight in three steps: red-corner fighter → blue-corner fighter → fight details.
 - Select an existing fighter from the database, or create a new profile.
 - Upload transparent PNG/WebP fighter cutouts (JPEG is also supported).
-- Edit saved fighter profiles, photos, and stats.
-- Paste fighter characteristics in one multiline column, in this fixed order:
+- Public fighter directory with pagination, search by name, nickname, country, city, organization, and weight class.
+- Dedicated fighter profiles with record, KO/TKO wins, submission wins, physical metrics, biography, and extra details.
+- Owner-only create, edit, and delete. Deletion is blocked when a fighter is already referenced by a tournament fight, protecting historical fight cards.
+- Structured fighter form split into personal details, physical data, record, and biography/additional information.
+- Fighter photos uploaded to Supabase Storage through the authenticated server; old photos are cleaned up when replaced or when an unused profile is deleted.
+- Legacy multiline fighter entry is retained for compatibility with the fight-card wizard and existing records. Paste format (legacy), in this fixed order:
   1. Full name
   2. Height (cm)
   3. Weight (kg)
@@ -122,3 +128,14 @@ Run unit checks with `npm test`.
 ROUND is a sports-information and editorial-analysis platform, **not a bookmaker**. It does not accept bets, calculate betting odds, receive deposits, or promise winning outcomes.
 
 Forecast prices may be entered as draft editorial metadata, but checkout, payment collection, and paid-content entitlement are deliberately not enabled. Paid access must not be activated until it is reviewed and operated by an eligible adult/legal entity in compliance with the applicable law, Telegram requirements, and payment-provider rules.
+
+
+## Fighter profile API
+
+- `GET /api/fighters?limit=250&offset=0&q=...` — public paginated directory/search.
+- `GET /api/fighters/:id` — public fighter profile.
+- `POST /api/admin/fighters` — create (owner only).
+- `PATCH /api/admin/fighters/:id` — update (owner only).
+- `DELETE /api/admin/fighters/:id` — delete an unused fighter (owner only); returns HTTP 409 when the fighter is linked to a fight.
+
+The owner identity is always derived from Telegram's signed `initData`; the API does not accept a client-supplied Telegram ID as proof of ownership. Image uploads are handled by the server, not directly by the browser with a secret key.

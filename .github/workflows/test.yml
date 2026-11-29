@@ -15,5 +15,7 @@ jobs:
           node-version: "22"
       - name: Install dependencies
         run: npm install
+      - name: Check JavaScript syntax
+        run: npm run check
       - name: Run unit tests
         run: npm test
