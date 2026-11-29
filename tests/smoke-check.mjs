@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { verifyTelegramInitData, parseFighterCharacteristics, normalizeFighterPayload, slugify } from "../server.js";
 
 function signedInitData(botToken, user, timestamp = Math.floor(Date.now() / 1000)) {
@@ -139,4 +140,13 @@ test("legacy fighter text is still accepted by the structured normalizer", () =>
   assert.equal(result.full_name, "Тестовый Боец");
   assert.equal(result.wins, 12);
   assert.equal(result.city, "Москва");
+});
+
+test("admin add-fight button calls the declared fight wizard", async () => {
+  const appSource = await readFile(new URL("../public/app.js", import.meta.url), "utf8");
+  assert.ok(appSource.includes("async function fightWizard("), "fightWizard must be declared");
+  assert.ok(
+    appSource.includes('document.getElementById("addFight")?.addEventListener("click",()=>fightWizard(event.id,fights.length+1));'),
+    "the Add fight button must call the declared fightWizard"
+  );
 });
