@@ -19,7 +19,7 @@ export function createFighterManager(deps) {
   function formMarkup(fields = true, fighter = null) {
     const f = fighter || {};
     return (fields ? '<div class="field photo-field"><label>Фотография бойца</label><div class="photo-upload">' +
-      '<div class="photo-preview" id="fighterPhotoPreview">' + (f.photo_url ? '<img src="' + esc(f.photo_url) + '" alt="Фото бойца">' : '<span>PHOTO</span>') + '</div>' +
+      '<div class="photo-preview" id="fighterPhotoPreview">' + (f.photo_url ? '<img src="' + esc(f.photo_url) + '" alt="Фото бойца">' : '<span>ФОТО</span>') + '</div>' +
       '<div class="photo-upload-copy"><strong>Загрузить фотографию</strong><small>PNG, WebP или JPEG · до 10 МБ</small>' +
       '<input class="fighter-photo" type="file" accept="image/png,image/webp,image/jpeg" aria-label="Выбрать фотографию"></div></div>' +
       '<input type="hidden" data-field="photo_url" value="' + esc(f.photo_url || "") + '">' +
@@ -47,7 +47,7 @@ export function createFighterManager(deps) {
       field("Ничьи", "draws", f.draws ?? 0, "number", "", false, "0", "1000") +
       field("Победы KO / TKO", "ko_wins", f.ko_wins ?? 0, "number", "", false, "0", "1000") +
       field("Победы сабмишеном", "submission_wins", f.submission_wins ?? 0, "number", "", false, "0", "1000") +
-      field("Организация", "organization", f.organization, "text", "UFC, PFL, ONE Championship и т. д.") +
+      field("Организация", "organization", f.organization, "text", "UFC, PFL, ONE и другие") +
       '</div><small class="field-hint form-note">KO/TKO и сабмишены вместе не могут превышать общее число побед.</small></section>' +
       '<section class="form-section"><header><span>04</span><div><h4>О бойце</h4><p>Биография и дополнительные сведения</p></div></header>' +
       '<div class="field"><label for="fighter-bio">Биография</label><textarea id="fighter-bio" data-field="bio" maxlength="4000" placeholder="Краткая биография, спортивный путь и достижения...">' + esc(f.bio || "") + '</textarea></div>' +
@@ -164,27 +164,27 @@ export function createFighterManager(deps) {
         '<div class="profile-actions"><button class="secondary-btn" id="editFighterProfile">Редактировать</button><button class="danger-btn" id="deleteFighterProfile">Удалить профиль</button></div>' : "";
       main.innerHTML =
         '<section class="fighter-profile-page">' +
-          '<div class="page-head"><button class="back" id="fighterBack" aria-label="Назад">←</button><div><p class="eyebrow">FIGHTER PROFILE</p><h2>Профиль бойца</h2></div></div>' +
+          '<div class="page-head"><button class="back" id="fighterBack" aria-label="Назад">←</button><div><p class="eyebrow">ПРОФИЛЬ БОЙЦА</p><h2>Профиль бойца</h2></div></div>' +
           '<div class="fighter-profile-hero">' +
             '<div class="fighter-profile-portrait">' + avatar(fighter.photo_url, fighter.full_name) + '</div>' +
-            '<div class="fighter-profile-intro"><span class="profile-kicker">' + esc(fighter.organization || "FIGHTER DATABASE") + '</span>' +
+            '<div class="fighter-profile-intro"><span class="profile-kicker">' + esc(fighter.organization || "БАЗА БОЙЦОВ") + '</span>' +
               '<h1>' + esc(fighter.full_name) + '</h1><p>' + (fighter.nickname ? '“' + esc(fighter.nickname) + '”' : esc([fighter.nationality, fighter.city].filter(Boolean).join(" · ") || "Профиль бойца")) + '</p>' +
               '<div class="profile-tags">' + (fighter.weight_class ? '<span>' + esc(fighter.weight_class) + '</span>' : '') +
                 (fighter.stance ? '<span>' + esc(fighter.stance) + '</span>' : '') + '</div>' +
             '</div>' +
           '</div>' +
-          '<section class="profile-section"><div class="profile-section-heading"><div><p class="eyebrow">PRO RECORD</p><h2>Рекорд</h2></div><strong class="record-total">' + [fighter.wins || 0, fighter.losses || 0, fighter.draws || 0].join("–") + '</strong></div>' +
+          '<section class="profile-section"><div class="profile-section-heading"><div><p class="eyebrow">ЛИЧНЫЙ РЕКОРД</p><h2>Рекорд</h2></div><strong class="record-total">' + [fighter.wins || 0, fighter.losses || 0, fighter.draws || 0].join("–") + '</strong></div>' +
             '<div class="record-grid"><div class="record-cell"><strong>' + (fighter.wins || 0) + '</strong><span>Победы</span></div><div class="record-cell"><strong>' + (fighter.losses || 0) + '</strong><span>Поражения</span></div><div class="record-cell"><strong>' + (fighter.draws || 0) + '</strong><span>Ничьи</span></div></div>' +
             '<div class="finish-grid"><div class="finish-cell"><span>KO / TKO</span><strong>' + (fighter.ko_wins || 0) + '</strong></div><div class="finish-cell"><span>Сабмишены</span><strong>' + (fighter.submission_wins || 0) + '</strong></div></div>' +
           '</section>' +
-          '<section class="profile-section"><div class="profile-section-heading"><div><p class="eyebrow">PHYSICAL DATA</p><h2>Характеристики</h2></div></div>' +
+          '<section class="profile-section"><div class="profile-section-heading"><div><p class="eyebrow">ФИЗИЧЕСКИЕ ДАННЫЕ</p><h2>Характеристики</h2></div></div>' +
             '<div class="profile-metrics">' + metric("Возраст", fighter.age_years, " лет") + metric("Рост", fighter.height_cm, " см") + metric("Вес", fighter.weight_kg, " кг") + metric("Размах рук", fighter.reach_cm, " см") + '</div>' +
           '</section>' +
-          '<section class="profile-section"><div class="profile-section-heading"><div><p class="eyebrow">FIGHTER DETAILS</p><h2>Информация</h2></div></div>' +
+          '<section class="profile-section"><div class="profile-section-heading"><div><p class="eyebrow">ДАННЫЕ БОЙЦА</p><h2>Информация</h2></div></div>' +
             '<div class="profile-details">' + (renderDetails(fighter) || '<p class="muted-copy">Дополнительные характеристики пока не заполнены.</p>') + '</div>' +
           '</section>' +
-          (fighter.bio ? '<section class="profile-section"><div class="profile-section-heading"><div><p class="eyebrow">BIOGRAPHY</p><h2>Биография</h2></div></div><p class="profile-copy">' + esc(fighter.bio) + '</p></section>' : '') +
-          (fighter.extra_info ? '<section class="profile-section"><div class="profile-section-heading"><div><p class="eyebrow">ADDITIONAL</p><h2>Дополнительно</h2></div></div><p class="profile-copy">' + esc(fighter.extra_info) + '</p></section>' : '') +
+          (fighter.bio ? '<section class="profile-section"><div class="profile-section-heading"><div><p class="eyebrow">БИОГРАФИЯ</p><h2>Биография</h2></div></div><p class="profile-copy">' + esc(fighter.bio) + '</p></section>' : '') +
+          (fighter.extra_info ? '<section class="profile-section"><div class="profile-section-heading"><div><p class="eyebrow">ДОПОЛНИТЕЛЬНО</p><h2>Дополнительно</h2></div></div><p class="profile-copy">' + esc(fighter.extra_info) + '</p></section>' : '') +
           adminActions +
         '</section>';
       document.getElementById("fighterBack").onclick = () => { haptic(); renderList(); };
@@ -216,7 +216,7 @@ export function createFighterManager(deps) {
     const names = items.map(f => '<button class="fighter-name-pill" data-open-fighter="' + esc(f.id) + '">' + esc(f.full_name) + '</button>').join("");
     const cards = items.map(f => '<button class="fighter-card" data-open-fighter="' + esc(f.id) + '">' +
       '<span class="fighter-card-photo">' + avatar(f.photo_url, f.full_name) + '<span class="fighter-card-open">↗</span></span>' +
-      '<span class="fighter-card-copy"><span class="fighter-card-kicker">' + esc(f.organization || "FIGHTER PROFILE") + '</span>' +
+      '<span class="fighter-card-copy"><span class="fighter-card-kicker">' + esc(f.organization || "ПРОФИЛЬ БОЙЦА") + '</span>' +
       '<strong>' + esc(f.full_name) + '</strong><span class="fighter-card-nickname">' + esc(f.nickname ? "“" + f.nickname + "”" : [f.nationality, f.city].filter(Boolean).join(" · ") || "Карточка бойца") + '</span>' +
       '<span class="fighter-card-meta">' + esc(f.weight_class || "Категория не указана") + '<span>' + [f.wins || 0, f.losses || 0, f.draws || 0].join("–") + '</span></span></span></button>').join("");
     root.querySelector("#fighterNameStrip").innerHTML = names || '<span class="muted-copy">Совпадений нет</span>';
@@ -227,7 +227,7 @@ export function createFighterManager(deps) {
 
   async function renderList() {
     setNav("fighters");
-    main.innerHTML = '<section class="section"><div class="section-title"><div><p class="eyebrow">FIGHTER DATABASE</p><h2>Бойцы</h2></div><span>ЗАГРУЗКА</span></div><div class="skeleton"></div></section>';
+    main.innerHTML = '<section class="section"><div class="section-title"><div><p class="eyebrow">БАЗА БОЙЦОВ</p><h2>Бойцы</h2></div><span>ЗАГРУЗКА</span></div><div class="skeleton"></div></section>';
     try {
       cache = [];
       let offset = 0;
@@ -241,7 +241,7 @@ export function createFighterManager(deps) {
       } while (page.length === pageSize);
       main.innerHTML =
         '<section class="fighter-library">' +
-          '<div class="fighter-library-heading"><div><p class="eyebrow">ROUND · ROSTER MANAGEMENT</p><h1>База <em>бойцов.</em></h1><p>Профили, статистика и спортивные характеристики в одном месте.</p></div>' +
+          '<div class="fighter-library-heading"><div><p class="eyebrow">БАЗА БОЙЦОВ</p><h1>База <em>бойцов.</em></h1><p>Профили, статистика и спортивные характеристики в одном месте.</p></div>' +
           (isAdmin() ? '<button class="primary-btn" id="addFighter">+ Добавить бойца</button>' : '') +
           '</div>' +
           '<div class="fighter-toolbar"><label class="fighter-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"></circle><path d="m16 16 5 5"></path></svg><input id="fighterSearch" type="search" placeholder="Поиск по имени, стране, организации..." autocomplete="off"></label><span id="fighterCount"></span></div>' +

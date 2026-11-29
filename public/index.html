@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#090909">
-  <meta name="description" content="ROUND — профессиональная база профилей бойцов, статистики и турниров MMA.">
-  <title>ROUND — Fighter Management</title>
+  <meta name="description" content="База бойцов, статистика и календарь турниров UFC.">
+  <title>UFC — Бойцы и турниры</title>
   <link rel="icon" href="/assets/round.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="/styles.css">
@@ -14,24 +14,12 @@
 </head>
 <body>
   <div class="shell">
-    <header class="topbar">
-      <button class="brand" id="homeButton" aria-label="Открыть базу бойцов">
-        <span class="brand-logo">R</span>
-        <span><b>ROUND</b><small>FIGHTER MANAGEMENT</small></span>
-      </button>
-      <div class="top-actions">
-        <span class="live-label"><i></i> FIGHTER DATABASE</span>
-        <button id="adminButton" class="admin-icon hidden" aria-label="Админ-панель" title="Админ-панель">
-          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 19 6v5c0 4.5-2.8 7.6-7 10-4.2-2.4-7-5.5-7-10V6l7-3Z"/><path d="m9 12 2 2 4-4"/></svg>
-        </button>
-      </div>
-    </header>
     <main id="mainView">
       <section class="section">
         <div class="section-title"><div><p class="eyebrow">FIGHT CALENDAR</p><h2>Ближайшие турниры</h2></div><span>ЗАГРУЗКА</span></div>
         <div class="event-grid"><div class="skeleton"></div></div>
       </section>
-      <div id="telegramNotice" class="notice hidden"><b>Откройте через Telegram</b><p>Каталог доступен для просмотра. Добавление и редактирование бойцов доступно только владельцу в Telegram Mini App.</p></div>
+      <div id="telegramNotice" class="notice hidden"><b>Откройте приложение через Telegram</b><p>Каталог доступен для просмотра. Добавление и изменение профилей бойцов доступно только владельцу.</p></div>
     </main>
     <nav class="bottom-nav" aria-label="Основная навигация">
       <button class="nav active" data-page="events">

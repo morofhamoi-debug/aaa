@@ -14,6 +14,18 @@ function say(text) { toast.textContent = text; toast.classList.add("show"); clea
 function esc(value) { return String(value ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
 function date(value) { const d = new Date(value); return Number.isNaN(d.getTime()) ? "Дата уточняется" : new Intl.DateTimeFormat("ru-RU",{day:"numeric",month:"long",year:"numeric"}).format(d); }
 function time(value) { const d = new Date(value); return Number.isNaN(d.getTime()) ? "" : new Intl.DateTimeFormat("ru-RU",{hour:"2-digit",minute:"2-digit"}).format(d); }
+function tournamentStatus(value) {
+  const labels = {draft:"Черновик",published:"Опубликован",finished:"Завершён",archived:"Скрыт",upcoming:"Предстоит",completed:"Завершён",cancelled:"Отменён"};
+  return labels[String(value || "").toLowerCase()] || "Статус уточняется";
+}
+function forecastStatus(value) {
+  const labels = {pending:"Ожидается",win:"Победа",loss:"Поражение",void:"Без результата"};
+  return labels[String(value || "").toLowerCase()] || "Не указан";
+}
+function auditEntity(value) {
+  const labels = {tournament:"Турнир",fight:"Поединок",fighter:"Боец",forecast:"Прогноз",user:"Пользователь"};
+  return labels[String(value || "").toLowerCase()] || "Другое";
+}
 async function api(url, opts = {}) {
   const headers = {...(opts.headers || {})};
   if (initData) headers["x-telegram-init-data"] = initData;
@@ -44,26 +56,23 @@ async function boot() {
     try {
       const result = await api("/api/auth/telegram",{method:"POST",body:{initData}});
       state.user=result.user;state.isAdmin=Boolean(result.isAdmin);
-      document.getElementById("adminButton").classList.toggle("hidden",!state.isAdmin);
     } catch (e) { say(e.message); }
   } else {
     document.getElementById("telegramNotice").classList.remove("hidden");
-    document.getElementById("adminButton").classList.add("hidden");
   }
   await renderEvents();
 }
 async function renderEvents() {
   state.page="events";setNav("events");
-  main.innerHTML='<section class="section"><div class="section-title"><div><p class="eyebrow">FIGHT CALENDAR</p><h2>Ближайшие турниры</h2></div><span>ЗАГРУЗКА</span></div><div class="event-grid"><div class="skeleton"></div><div class="skeleton"></div></div></section>';
+  main.innerHTML='<section class="section"><div class="section-title"><h2>Ближайшие турниры</h2><span>Загрузка…</span></div><div class="event-grid"><div class="skeleton"></div><div class="skeleton"></div></div></section>';
   try {
     const events=await api("/api/tournaments");
     const cards=events.map(e=>{
       const dateText=date(e.event_date);
-      return '<article class="event-card" data-event="'+esc(e.id)+'"><div class="event-art">'+(e.poster_url?'<img src="'+esc(e.poster_url)+'" alt="">':"")+'<div class="art-label">UFC<b>'+esc(e.title.replace(/^UFC\s*/i,""))+'</b></div></div><div class="event-body"><div class="event-meta"><span>'+esc(dateText)+'</span><span>UPCOMING EVENT</span></div><h3>'+esc(e.title)+'</h3><div class="event-place">'+esc([e.venue,e.location].filter(Boolean).join(" · ")||"Место проведения уточняется")+'</div><div class="event-foot"><span>Открыть турнир</span><span class="arrow">↗</span></div></div></article>';
+      const title = String(e.title || "Турнир").replace(/^UFC\\s*/i,"");
+      return '<article class="event-card" data-event="'+esc(e.id)+'"><div class="event-art">'+(e.poster_url?'<img src="'+esc(e.poster_url)+'" alt="">':"")+'</div><div class="event-body"><div class="event-meta"><span>'+esc(dateText)+'</span></div><div class="event-title-row"><span class="event-org">UFC</span><h3>'+esc(title)+'</h3></div><div class="event-place">'+esc([e.venue,e.location].filter(Boolean).join(" · ")||"Место проведения уточняется")+'</div><div class="event-foot"><span>Открыть турнир</span><span class="arrow">↗</span></div></div></article>';
     }).join("");
-    const hero='<section class="hero"><div class="kicker"><i></i> UFC · FIGHT CALENDAR</div><div class="hero-row"><div class="hero-copy"><p class="eyebrow">ROUND BY ROUND</p><h1>Ближе к<br><em>октагону.</em></h1><p>База бойцов, календарь турниров и карточки поединков — в одном месте.</p><button class="primary-btn" id="browse">Смотреть турниры <span>↗</span></button></div><div class="hero-symbol"><div class="orbit o1"></div><div class="orbit o2"></div><b>VS</b><small>FIGHT<br>INSIGHT</small></div></div><div class="hero-foot"><span>01 / UFC</span><span>SPORT ANALYTICS · NOT A BOOKMAKER</span></div></section>';
-    main.innerHTML=hero+'<section class="section" id="events"><div class="section-title"><div><p class="eyebrow">FIGHT CALENDAR</p><h2>Ближайшие турниры</h2></div><div class="event-section-actions"><span>'+events.length+' EVENTS</span>'+(state.isAdmin?'<button class="primary-btn" id="createTournament">+ Создать турнир</button>':'')+'</div></div>'+(state.isAdmin?'<p class="owner-flow-note">Сначала добавь бойцов во вкладке «Бойцы», затем создай турнир и выбери участников из готового списка.</p>':'')+'<div class="event-grid">'+(cards||empty("Турниры пока не добавлены","Здесь появятся ближайшие события UFC после публикации владельцем."))+'</div><p class="legal">ROUND — площадка спортивной информации и аналитики. Мы не принимаем ставки, не устанавливаем коэффициенты и не гарантируем исходы боёв.</p></section>';
-    document.getElementById("browse")?.addEventListener("click",()=>document.getElementById("events")?.scrollIntoView({behavior:"smooth"}));
+    main.innerHTML='<section class="section" id="events"><div class="section-title"><h2>Ближайшие турниры</h2><div class="event-section-actions"><span>Турниров: '+events.length+'</span>'+(state.isAdmin?'<button class="primary-btn" id="createTournament">+ Создать турнир</button>':'')+'</div></div>'+(state.isAdmin?'<p class="owner-flow-note">Сначала добавь бойцов во вкладке «Бойцы», затем создай турнир и выбери участников из готового списка.</p>':'')+'<div class="event-grid">'+(cards||empty("Турниры пока не добавлены","Здесь появятся турниры UFC после публикации владельцем."))+'</div><p class="legal">Информация о спорте и поединках. Приложение не принимает ставки и не гарантирует исходы боёв.</p></section>';
     document.getElementById("createTournament")?.addEventListener("click",()=>{haptic();eventForm();});
     document.querySelectorAll("[data-event]").forEach(el=>el.addEventListener("click",()=>{haptic();openEvent(el.dataset.event,false);}));
   } catch(e) { main.innerHTML=empty("Не удалось загрузить турниры",e.message); }
@@ -75,9 +84,9 @@ async function openEvent(id,admin=false) {
     const fights=event.fights||[];
     const rows=fights.map(f=>{
       const r=f.red_fighter||{},b=f.blue_fighter||{};
-      return '<article class="fight-card" data-fight="'+esc(f.id)+'"><div class="fight-card-top"><span>'+(f.is_main_event?'<b class="main-tag">MAIN EVENT</b>':"BOUT "+String(f.card_order).padStart(2,"0"))+'</span><span>'+esc(f.status==="cancelled"?"ОТМЕНЁН":f.status==="completed"?"ЗАВЕРШЁН":"ПРЕДСТОИТ")+'</span></div><div class="fighter-pair"><div class="fighter-mini">'+avatar(r.photo_url,r.full_name)+'<strong>'+esc(r.full_name||"Боец")+'</strong></div><div class="versus">VS</div><div class="fighter-mini">'+avatar(b.photo_url,b.full_name)+'<strong>'+esc(b.full_name||"Боец")+'</strong></div></div><div class="weight-label">'+esc(f.weight_class||"Весовая категория не указана")+' · '+Number(f.rounds||3)+' раунда</div></article>';
+      return '<article class="fight-card" data-fight="'+esc(f.id)+'"><div class="fight-card-top"><span>'+(f.is_main_event?'<b class="main-tag">ГЛАВНЫЙ БОЙ</b>':"БОЙ "+String(f.card_order).padStart(2,"0"))+'</span><span>'+esc(tournamentStatus(f.status).toUpperCase())+'</span></div><div class="fighter-pair"><div class="fighter-mini">'+avatar(r.photo_url,r.full_name)+'<strong>'+esc(r.full_name||"Боец")+'</strong></div><div class="versus">ПРОТИВ</div><div class="fighter-mini">'+avatar(b.photo_url,b.full_name)+'<strong>'+esc(b.full_name||"Боец")+'</strong></div></div><div class="weight-label">'+esc(f.weight_class||"Весовая категория не указана")+' · '+Number(f.rounds||3)+' раунда</div></article>';
     }).join("");
-    main.innerHTML='<div class="page-head"><button class="back" id="back">←</button><div><h2>'+esc(event.title)+'</h2><p>Карточка турнира</p></div></div><section class="event-banner">'+(event.poster_url?'<img src="'+esc(event.poster_url)+'" alt="">':"")+'<p class="eyebrow">UFC · '+esc(event.status.toUpperCase())+'</p><h1>'+esc(event.title)+'</h1><p>'+date(event.event_date)+' · '+time(event.event_date)+' · '+esc([event.venue,event.location].filter(Boolean).join(", ")||"Место уточняется")+'</p></section><div class="section-title"><div><p class="eyebrow">OFFICIAL FIGHT CARD</p><h2>Поединки</h2></div><span>'+fights.length+' BOUTS</span></div>'+(admin?'<div class="admin-head"><h3>Карточка турнира</h3><button class="primary-btn" id="addFight">+ Добавить бой</button></div>':"")+'<div class="fight-list">'+(rows||empty("Карточка ещё не заполнена","Поединки появятся здесь после добавления администратором."))+'</div>';
+    main.innerHTML='<div class="page-head"><button class="back" id="back">←</button><div><h2>'+esc(event.title)+'</h2><p>Карточка турнира</p></div></div><section class="event-banner">'+(event.poster_url?'<img src="'+esc(event.poster_url)+'" alt="">':"")+'<p class="eyebrow">UFC · '+esc(tournamentStatus(event.status).toUpperCase())+'</p><h1>'+esc(event.title)+'</h1><p>'+date(event.event_date)+' · '+time(event.event_date)+' · '+esc([event.venue,event.location].filter(Boolean).join(", ")||"Место уточняется")+'</p></section><div class="section-title"><div><p class="eyebrow">КАРТОЧКА БОЁВ</p><h2>Поединки</h2></div><span>'+fights.length+' BOUTS</span></div>'+(admin?'<div class="admin-head"><h3>Карточка турнира</h3><button class="primary-btn" id="addFight">+ Добавить бой</button></div>':"")+'<div class="fight-list">'+(rows||empty("Карточка ещё не заполнена","Поединки появятся здесь после добавления администратором."))+'</div>';
     backButton(()=>admin?renderAdmin("tournaments"):renderEvents());
     document.querySelectorAll("[data-fight]").forEach(el=>el.addEventListener("click",()=>openFight(el.dataset.fight,admin)));
     document.getElementById("addFight")?.addEventListener("click",()=>fightWizard(event.id,fights.length+1));
@@ -95,12 +104,12 @@ function stat(label,left,right) {
 function renderFight(f,admin=false) {
   const r=f.red_fighter||{},b=f.blue_fighter||{};
   const forecastById=new Map((f.forecasts||[]).map(item=>[item.id,item]));
-  const record=x=>[x.wins||0,x.losses||0,x.draws||0].join("–")+" · W–L–D";
+  const record=x=>[x.wins||0,x.losses||0,x.draws||0].join("–")+" · ПОБЕДЫ – ПОРАЖЕНИЯ – НИЧЬИ";
   const list=(f.forecasts||[]).map(x=>{
-    const price=Number(x.price_rub||0),result=x.result_status!=="pending"?'<span class="chip '+(x.result_status==="win"?"win":"loss")+'">'+esc(x.result_status.toUpperCase())+'</span>':'<span class="chip">ОЖИДАЕТСЯ</span>';
+    const price=Number(x.price_rub||0),result=x.result_status!=="pending"?'<span class="chip '+(x.result_status==="win"?"win":"loss")+'">'+esc(forecastStatus(x.result_status).toUpperCase())+'</span>':'<span class="chip">ОЖИДАЕТСЯ</span>';
     return '<article class="forecast-card"><div class="forecast-top"><h3>'+esc(x.title)+'</h3>'+result+'</div><div class="forecast-pick">'+esc(x.prediction)+(x.method?" · "+esc(x.method):"")+'</div><div class="forecast-teaser">'+esc(x.teaser||"Авторский разбор поединка.")+'</div><div class="forecast-foot"><span>'+(x.confidence?"Уверенность автора: "+x.confidence+"/10":"Аналитический материал")+'</span><b>'+(price?price.toLocaleString("ru-RU")+" ₽":"БЕСПЛАТНО")+'</b></div><button class="secondary-btn forecast-open" data-id="'+esc(x.id)+'" data-price="'+price+'" style="width:100%;margin-top:10px">'+(price?"Платный доступ скоро":"Открыть анализ")+'</button></article>';
   }).join("");
-  main.innerHTML='<div class="page-head"><button class="back" id="back">←</button><div><h2>Сравнение бойцов</h2><p>'+esc(f.tournament?.title||"UFC")+' · '+esc(f.weight_class||"Поединок")+'</p></div></div><div class="showdown"><article class="fighter-panel"><div class="fighter-photo"><span class="corner">RED CORNER</span>'+avatar(r.photo_url,r.full_name)+'</div><div class="fighter-name"><h2>'+esc(r.full_name)+'</h2><div class="nickname">'+esc(r.nickname?"“"+r.nickname+"”":"Красный угол")+'</div><div class="record">'+record(r)+'</div></div></article><article class="fighter-panel blue"><div class="fighter-photo"><span class="corner">BLUE CORNER</span>'+avatar(b.photo_url,b.full_name)+'</div><div class="fighter-name"><h2>'+esc(b.full_name)+'</h2><div class="nickname">'+esc(b.nickname?"“"+b.nickname+"”":"Синий угол")+'</div><div class="record">'+record(b)+'</div></div></article></div><div class="stats"><div class="stats-title">СРАВНЕНИЕ ХАРАКТЕРИСТИК</div>'+stat("РОСТ · СМ",r.height_cm,b.height_cm)+stat("ВЕС · КГ",r.weight_kg,b.weight_kg)+stat("ВОЗРАСТ",r.age_years,b.age_years)+stat("РАЗМАХ РУК · СМ",r.reach_cm,b.reach_cm)+stat("СТОЙКА",r.stance,b.stance)+stat("ПОБЕДЫ",r.wins,b.wins)+stat("ПОРАЖЕНИЯ",r.losses,b.losses)+stat("НИЧЬИ",r.draws,b.draws)+stat("ПОБЕДЫ KO / TKO",r.ko_wins,b.ko_wins)+stat("ПОБЕДЫ САБМИШЕНОМ",r.submission_wins,b.submission_wins)+'</div><section class="forecast-section"><div class="section-title"><div><p class="eyebrow">FIGHT BREAKDOWN</p><h2>Прогнозы и анализ</h2></div>'+(admin?'<button class="primary-btn" id="newForecast">+ Добавить</button>':"")+'</div>'+(list||empty("Аналитика пока не опубликована","Разборы поединков появятся здесь после публикации владельцем."))+'</section><p class="legal">Прогноз — мнение автора, а не гарантия результата. ROUND не принимает ставки и не оказывает букмекерские услуги.</p>';
+  main.innerHTML='<div class="page-head"><button class="back" id="back">←</button><div><h2>Сравнение бойцов</h2><p>'+esc(f.tournament?.title||"UFC")+' · '+esc(f.weight_class||"Поединок")+'</p></div></div><div class="showdown"><article class="fighter-panel"><div class="fighter-photo"><span class="corner">КРАСНЫЙ УГОЛ</span>'+avatar(r.photo_url,r.full_name)+'</div><div class="fighter-name"><h2>'+esc(r.full_name)+'</h2><div class="nickname">'+esc(r.nickname?"“"+r.nickname+"”":"Красный угол")+'</div><div class="record">'+record(r)+'</div></div></article><article class="fighter-panel blue"><div class="fighter-photo"><span class="corner">СИНИЙ УГОЛ</span>'+avatar(b.photo_url,b.full_name)+'</div><div class="fighter-name"><h2>'+esc(b.full_name)+'</h2><div class="nickname">'+esc(b.nickname?"“"+b.nickname+"”":"Синий угол")+'</div><div class="record">'+record(b)+'</div></div></article></div><div class="stats"><div class="stats-title">СРАВНЕНИЕ ХАРАКТЕРИСТИК</div>'+stat("РОСТ · СМ",r.height_cm,b.height_cm)+stat("ВЕС · КГ",r.weight_kg,b.weight_kg)+stat("ВОЗРАСТ",r.age_years,b.age_years)+stat("РАЗМАХ РУК · СМ",r.reach_cm,b.reach_cm)+stat("СТОЙКА",r.stance,b.stance)+stat("ПОБЕДЫ",r.wins,b.wins)+stat("ПОРАЖЕНИЯ",r.losses,b.losses)+stat("НИЧЬИ",r.draws,b.draws)+stat("ПОБЕДЫ KO / TKO",r.ko_wins,b.ko_wins)+stat("ПОБЕДЫ САБМИШЕНОМ",r.submission_wins,b.submission_wins)+'</div><section class="forecast-section"><div class="section-title"><div><p class="eyebrow">АНАЛИЗ ПОЕДИНКА</p><h2>Прогнозы и анализ</h2></div>'+(admin?'<button class="primary-btn" id="newForecast">+ Добавить</button>':"")+'</div>'+(list||empty("Аналитика пока не опубликована","Разборы поединков появятся здесь после публикации владельцем."))+'</section><p class="legal">Прогноз — мнение автора, а не гарантия результата. ROUND не принимает ставки и не оказывает букмекерские услуги.</p>';
   backButton(()=>openEvent(f.tournament_id,admin));
   document.getElementById("newForecast")?.addEventListener("click",()=>forecastForm(f));
   document.querySelectorAll(".forecast-open").forEach(button=>button.addEventListener("click",async()=>{
@@ -151,13 +160,13 @@ const fighterManager = createFighterManager({
 async function renderAdmin(tab="tournaments") {
   if(!state.isAdmin){say("Нет доступа к админ-панели.");return;}
   state.page="admin";setNav("");
-  main.innerHTML='<div class="admin-intro"><div><p class="eyebrow">OWNER CONTROL</p><h1>Админ-панель</h1><p>Управление турнирами, бойцами и аналитикой</p></div><span class="status-owner">OWNER</span></div><div class="admin-tabs"><button class="admin-tab '+(tab==="tournaments"?"active":"")+'" data-tab="tournaments">Турниры</button><button class="admin-tab '+(tab==="fighters"?"active":"")+'" data-tab="fighters">Бойцы</button><button class="admin-tab '+(tab==="forecasts"?"active":"")+'" data-tab="forecasts">Прогнозы</button><button class="admin-tab '+(tab==="audit"?"active":"")+'" data-tab="audit">Журнал</button></div><div id="adminContent"><div class="skeleton"></div></div>';
+  main.innerHTML='<div class="admin-intro"><div><p class="eyebrow">УПРАВЛЕНИЕ</p><h1>Админ-панель</h1><p>Управление турнирами, бойцами и аналитикой</p></div><span class="status-owner">ВЛАДЕЛЕЦ</span></div><div class="admin-tabs"><button class="admin-tab '+(tab==="tournaments"?"active":"")+'" data-tab="tournaments">Турниры</button><button class="admin-tab '+(tab==="fighters"?"active":"")+'" data-tab="fighters">Бойцы</button><button class="admin-tab '+(tab==="forecasts"?"active":"")+'" data-tab="forecasts">Прогнозы</button><button class="admin-tab '+(tab==="audit"?"active":"")+'" data-tab="audit">Журнал</button></div><div id="adminContent"><div class="skeleton"></div></div>';
   document.querySelectorAll("[data-tab]").forEach(x=>x.onclick=()=>renderAdmin(x.dataset.tab));
   const content=document.getElementById("adminContent");
   try {
     if(tab==="tournaments"){
       const events=await api("/api/admin/tournaments");
-      const rows=events.map(e=>'<div class="admin-row"><div class="admin-main"><strong>'+esc(e.title)+'</strong><small>'+date(e.event_date)+' · '+esc(e.status.toUpperCase())+'</small></div><div class="admin-actions"><button data-open="'+e.id+'">Бои</button><button data-edit="'+e.id+'">Изменить</button></div></div>').join("");
+      const rows=events.map(e=>'<div class="admin-row"><div class="admin-main"><strong>'+esc(e.title)+'</strong><small>'+date(e.event_date)+' · '+esc(tournamentStatus(e.status).toUpperCase())+'</small></div><div class="admin-actions"><button data-open="'+e.id+'">Бои</button><button data-edit="'+e.id+'">Изменить</button></div></div>').join("");
       content.innerHTML='<div class="admin-head"><h3>Турниры ('+events.length+')</h3><button class="primary-btn" id="newEvent">+ Турнир</button></div>'+(rows||'<div class="empty-small">Турниров пока нет. Создай первый UFC-турнир.</div>');
       document.getElementById("newEvent").onclick=()=>eventForm();
       document.querySelectorAll("[data-open]").forEach(x=>x.onclick=()=>openEvent(x.dataset.open,true));
@@ -170,11 +179,11 @@ async function renderAdmin(tab="tournaments") {
       document.querySelectorAll("[data-edit-fighter]").forEach(button=>button.onclick=()=>fighterManager.edit(button.dataset.editFighter,()=>renderAdmin("fighters")));
     } else if(tab==="forecasts"){
       const list=await api("/api/admin/forecasts");
-      content.innerHTML='<div class="admin-head"><h3>Прогнозы ('+list.length+')</h3></div>'+(list.map(x=>'<div class="admin-row"><div class="admin-main"><strong>'+esc(x.title)+'</strong><small>'+esc(x.status.toUpperCase()+" · "+x.result_status.toUpperCase()+" · "+Number(x.price_rub).toLocaleString("ru-RU")+" ₽")+'</small></div>'+(x.status==="published"&&x.result_status==="pending"?'<div class="admin-actions"><button data-result="'+x.id+'" data-value="win">WIN</button><button data-result="'+x.id+'" data-value="loss">LOSS</button><button data-result="'+x.id+'" data-value="void">VOID</button></div>':"")+'</div>').join("")||'<div class="empty-small">Прогнозов пока нет.</div>')+'<p class="legal">После публикации текст анализа нельзя редактировать или удалять. Результат фиксируется один раз.</p>';
+      content.innerHTML='<div class="admin-head"><h3>Прогнозы ('+list.length+')</h3></div>'+(list.map(x=>'<div class="admin-row"><div class="admin-main"><strong>'+esc(x.title)+'</strong><small>'+esc(tournamentStatus(x.status).toUpperCase()+" · "+forecastStatus(x.result_status).toUpperCase()+" · "+Number(x.price_rub).toLocaleString("ru-RU")+" ₽")+'</small></div>'+(x.status==="published"&&x.result_status==="pending"?'<div class="admin-actions"><button data-result="'+x.id+'" data-value="win">ПОБЕДА</button><button data-result="'+x.id+'" data-value="loss">ПОРАЖЕНИЕ</button><button data-result="'+x.id+'" data-value="void">БЕЗ РЕЗУЛЬТАТА</button></div>':"")+'</div>').join("")||'<div class="empty-small">Прогнозов пока нет.</div>')+'<p class="legal">После публикации текст анализа нельзя редактировать или удалять. Результат фиксируется один раз.</p>';
       document.querySelectorAll("[data-result]").forEach(x=>x.onclick=async()=>{if(!confirm("Зафиксировать "+x.dataset.value.toUpperCase()+"? Изменить это будет нельзя."))return;try{await api("/api/admin/forecasts/"+x.dataset.result+"/result",{method:"PATCH",body:{result_status:x.dataset.value}});say("Результат сохранён.");renderAdmin("forecasts");}catch(e){say(e.message);}});
     } else {
       const logs=await api("/api/admin/audit");
-      content.innerHTML=logs.map(x=>'<div class="admin-row"><div class="admin-main"><strong>'+esc(x.action.replaceAll("_"," "))+'</strong><small>'+date(x.created_at)+' · '+esc(x.entity_type)+'</small></div></div>').join("")||'<div class="empty-small">Журнал пока пуст.</div>';
+      content.innerHTML=logs.map(x=>'<div class="admin-row"><div class="admin-main"><strong>'+esc(x.action.replaceAll("_"," "))+'</strong><small>'+date(x.created_at)+' · '+esc(auditEntity(x.entity_type))+'</small></div></div>').join("")||'<div class="empty-small">Журнал пока пуст.</div>';
     }
   } catch(e) { content.innerHTML='<div class="empty-small">'+esc(e.message)+'</div>'; }
 }
@@ -255,7 +264,7 @@ async function fighterWizard(tournamentId,suggestedOrder=1) {
       const blue = fighters.find(fighter => fighter.id === ids[1]);
       showModal("Параметры поединка",
         '<span class="step">ПОСЛЕДНИЙ ШАГ</span>' +
-        '<div class="wizard-fighter-pair"><div><span>RED CORNER</span><strong>' + esc(red?.full_name || "") + '</strong></div><b>VS</b><div><span>BLUE CORNER</span><strong>' + esc(blue?.full_name || "") + '</strong></div></div>' +
+        '<div class="wizard-fighter-pair"><div><span>КРАСНЫЙ УГОЛ</span><strong>' + esc(red?.full_name || "") + '</strong></div><b>ПРОТИВ</b><div><span>СИНИЙ УГОЛ</span><strong>' + esc(blue?.full_name || "") + '</strong></div></div>' +
         modalField("Порядок боя в карточке", "fightOrder", String(suggestedOrder), "number", "1 — главный бой, далее по порядку.") +
         modalField("Весовая категория", "fightWeight", red?.weight_class || blue?.weight_class || "", "text", "Можно изменить для конкретного поединка.") +
         '<div class="field"><label for="fightRounds">Количество раундов</label><select id="fightRounds"><option value="3">3 раунда</option><option value="5">5 раундов</option></select></div>' +
@@ -289,16 +298,14 @@ function forecastForm(fight){
     catch(err){say(err.message);button.disabled=false;button.textContent="Сохранить";}
   };
 }
-function renderAccess(){state.page="access";setNav("access");main.innerHTML='<div class="page-head"><div><p class="eyebrow">YOUR CONTENT</p><h2>Мои прогнозы</h2><p>Сохранённые и доступные аналитические материалы</p></div></div>'+empty("Здесь пока пусто","После подключения системы доступа сохранённые материалы будут отображаться здесь.")+'<p class="legal">Оплата прогнозов пока не подключена. Не отправляйте деньги напрямую продавцам через приложение.</p>';}
+function renderAccess(){state.page="access";setNav("access");main.innerHTML='<div class="page-head"><div><p class="eyebrow">МОИ МАТЕРИАЛЫ</p><h2>Мои прогнозы</h2><p>Сохранённые и доступные аналитические материалы</p></div></div>'+empty("Здесь пока пусто","После подключения системы доступа сохранённые материалы будут отображаться здесь.")+'<p class="legal">Оплата прогнозов пока не подключена. Не отправляйте деньги напрямую продавцам через приложение.</p>';}
 function renderProfile(){
   state.page="profile";setNav("profile");
-  if(!state.user){main.innerHTML='<div class="page-head"><div><p class="eyebrow">ACCOUNT</p><h2>Профиль</h2></div></div>'+empty("Войдите через Telegram","Профиль и административные функции доступны при открытии Mini App из Telegram.");return;}
+  if(!state.user){main.innerHTML='<div class="page-head"><div><p class="eyebrow">МОЙ АККАУНТ</p><h2>Профиль</h2></div></div>'+empty("Войдите через Telegram","Профиль и административные функции доступны при открытии Mini App из Telegram.");return;}
   const name=[state.user.first_name,state.user.last_name].filter(Boolean).join(" ");
-  main.innerHTML='<div class="page-head"><div><p class="eyebrow">ACCOUNT</p><h2>Профиль</h2></div></div><div class="profile-card">'+(state.user.photo_url?'<img class="profile-avatar" src="'+esc(state.user.photo_url)+'">':'<div class="profile-avatar">'+esc(name.charAt(0))+'</div>')+'<div><h3>'+esc(name)+'</h3><p>'+(state.user.username?"@"+esc(state.user.username):"Telegram-пользователь")+'</p></div></div><div class="profile-list"><div class="profile-line"><span>Telegram ID</span><b>'+esc(state.user.telegram_id)+'</b></div><div class="profile-line"><span>Статус</span><b>'+(state.isAdmin?"Владелец":"Пользователь")+'</b></div></div>'+(state.isAdmin?'<button class="primary-btn" id="profileAdmin" style="width:100%;margin-top:16px">Открыть админ-панель</button>':"")+'<p class="legal">Профиль создаётся автоматически после проверки Telegram. Мы не запрашиваем пароль или код входа.</p>';
+  main.innerHTML='<div class="page-head"><div><p class="eyebrow">МОЙ АККАУНТ</p><h2>Профиль</h2></div></div><div class="profile-card">'+(state.user.photo_url?'<img class="profile-avatar" src="'+esc(state.user.photo_url)+'">':'<div class="profile-avatar">'+esc(name.charAt(0))+'</div>')+'<div><h3>'+esc(name)+'</h3><p>'+(state.user.username?"@"+esc(state.user.username):"Telegram-пользователь")+'</p></div></div><div class="profile-list"><div class="profile-line"><span>Telegram ID</span><b>'+esc(state.user.telegram_id)+'</b></div><div class="profile-line"><span>Статус</span><b>'+(state.isAdmin?"Владелец":"Пользователь")+'</b></div></div>'+(state.isAdmin?'<button class="primary-btn" id="profileAdmin" style="width:100%;margin-top:16px">Открыть админ-панель</button>':"")+'<p class="legal">Профиль создаётся автоматически после проверки Telegram. Мы не запрашиваем пароль или код входа.</p>';
   document.getElementById("profileAdmin")?.addEventListener("click",()=>renderAdmin());
 }
 
-document.getElementById("homeButton").onclick=()=>{haptic();renderEvents();};
-document.getElementById("adminButton").onclick=()=>{haptic();renderAdmin();};
 document.querySelectorAll(".nav").forEach(el=>el.onclick=()=>{haptic();if(el.dataset.page==="fighters")fighterManager.renderList();if(el.dataset.page==="events")renderEvents();if(el.dataset.page==="profile")renderProfile();});
 boot();
