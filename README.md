@@ -134,7 +134,7 @@ Run syntax checks with `npm run check` and unit tests with `npm test`.
 
 ROUND is a sports-information and editorial-analysis platform, **not a bookmaker**. It does not accept bets, calculate betting odds, receive deposits, or promise winning outcomes.
 
-The code includes Telegram Stars invoices, server-side `pre_checkout_query` / `successful_payment` verification, purchase entitlements, payment-support commands, and a refund route. The feature flag is deliberately `PAYMENTS_ENABLED=false` by default, and the Render blueprint keeps it disabled. Do not activate payment collection until an eligible adult/legal entity has reviewed and taken responsibility for the business, customer support, refunds, and applicable laws and platform requirements. The interface remains in preview/locked mode while this flag is off.
+The code includes Telegram Stars invoices, server-side `pre_checkout_query` / `successful_payment` verification, atomic order locking against duplicate payments, purchase entitlements, recorded terms acceptance, payment-support commands, and a refund route. The feature flag is deliberately `PAYMENTS_ENABLED=false` by default, and the Render blueprint keeps it disabled. Do not activate payment collection until an eligible adult/legal entity has reviewed and taken responsibility for the business, customer support, refunds, and applicable laws and platform requirements. The interface remains in preview/locked mode while this flag is off.
 
 
 ## Forecast payment API
