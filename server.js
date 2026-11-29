@@ -380,7 +380,7 @@ app.get("/api/forecasts/:id", asyncRoute(async (req, res) => {
       locked: true,
       forecast: {
         id: forecast.id, title: forecast.title, price_stars: forecast.price_stars,
-        teaser: forecast.teaser, result_status: forecast.result_status,
+        teaser: forecast.teaser,
         status: forecast.status
       }
     });
@@ -424,6 +424,11 @@ app.post("/api/forecasts/:id/invoice", requireTelegram, asyncRoute(async (req, r
   if (!forecast) throw new HttpError(404, "Прогноз не найден или снят с публикации.");
   const amount = Number(forecast.price_stars);
   if (!Number.isInteger(amount) || amount < 1 || amount > 100000) throw new HttpError(400, "У этого прогноза не задана корректная цена в Stars.");
+  await dbInsert("ufc_users", {
+    telegram_id: req.telegramUser.id, username: req.telegramUser.username,
+    first_name: req.telegramUser.first_name, last_name: req.telegramUser.last_name,
+    photo_url: req.telegramUser.photo_url, last_seen_at: new Date().toISOString()
+  }, "resolution=merge-duplicates,return=representation");
   const existing = await dbOne("ufc_forecast_purchases", {
     select: "*", forecast_id: "eq." + forecast.id,
     buyer_telegram_id: "eq." + req.telegramUser.id, status: "in.(pending,paid)"
