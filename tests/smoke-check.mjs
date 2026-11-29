@@ -202,3 +202,10 @@ test("ROUND opens the native Telegram Stars invoice directly after terms accepta
   assert.ok(appSource.includes('if (!document.getElementById("purchaseTerms")?.checked)'), "the client must refuse checkout without terms acceptance");
   assert.ok(!appSource.includes('showModal("Подтверждение покупки"'), "no second in-app confirmation screen should appear");
 });
+
+
+test("ROUND fighter matchup hides red and blue corner labels", async () => {
+  const appSource = await readFile(new URL("../public/app.js", import.meta.url), "utf8");
+  assert.ok(!/красный угол|синий угол/i.test(appSource), "corner labels must not appear in the interface");
+  assert.ok(appSource.includes('const fighterStep = step === 0 ? "первого" : "второго";'), "fighter selection must still distinguish the two participants");
+});
