@@ -12,6 +12,10 @@ const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABA
 const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || "";
 const ADMIN_IDS = new Set((process.env.ADMIN_TELEGRAM_IDS || "7800810111").split(",").map(x => x.trim()).filter(Boolean));
 const BOT_USERNAME = (process.env.TELEGRAM_BOT_USERNAME || "").replace(/^@/, "");
+// Live payments stay disabled by default. Enable only after an eligible adult/legal entity
+// has accepted responsibility for sales, refunds, support and local-law compliance.
+const PAYMENTS_ENABLED = process.env.PAYMENTS_ENABLED === "true";
+const TELEGRAM_WEBHOOK_SECRET = process.env.TELEGRAM_WEBHOOK_SECRET || "";
 
 class HttpError extends Error {
   constructor(status, message) { super(message); this.status = status; }
@@ -77,6 +81,47 @@ async function dbPatch(table, params, body) {
 async function dbOne(table, params) {
   const rows = await dbGet(table, { ...params, limit: 1 });
   return Array.isArray(rows) ? rows[0] || null : null;
+}
+
+async function telegramApi(method, body = {}) {
+  if (!BOT_TOKEN) throw new HttpError(503, "TELEGRAM_BOT_TOKEN не настроен в Render.");
+  const response = await fetch("https://api.telegram.org/bot" + BOT_TOKEN + "/" + method, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body)
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok || !result.ok) {
+    throw new HttpError(502, "Telegram Bot API: " + String(result.description || response.statusText || "ошибка запроса").slice(0, 180));
+  }
+  return result.result;
+}
+function sameSecret(a, b) {
+  if (typeof a !== "string" || typeof b !== "string" || !a || !b) return false;
+  const left = Buffer.from(a), right = Buffer.from(b);
+  return left.length === right.length && crypto.timingSafeEqual(left, right);
+}
+function makeInvoicePayload() {
+  return "round-v1-" + crypto.randomUUID();
+}
+async function configureTelegramWebhook() {
+  if (!PAYMENTS_ENABLED) return;
+  if (!BOT_TOKEN || TELEGRAM_WEBHOOK_SECRET.length < 32 || !process.env.RENDER_EXTERNAL_URL) {
+    console.error("ROUND payments are enabled but TELEGRAM_BOT_TOKEN, a 32+ char TELEGRAM_WEBHOOK_SECRET, or RENDER_EXTERNAL_URL is missing. Webhook was not configured.");
+    return;
+  }
+  const base = process.env.RENDER_EXTERNAL_URL.replace(/\/$/, "");
+  try {
+    await telegramApi("setWebhook", {
+      url: base + "/api/telegram/webhook",
+      secret_token: TELEGRAM_WEBHOOK_SECRET,
+      allowed_updates: ["message", "pre_checkout_query"],
+      drop_pending_updates: false
+    });
+    console.log("ROUND Telegram payment webhook configured.");
+  } catch (error) {
+    console.error("ROUND Telegram webhook configuration failed:", error.message);
+  }
 }
 
 function verifyTelegramInitData(initData, token = BOT_TOKEN, options = {}) {
@@ -238,6 +283,7 @@ function normalizeFighterPayload(body = {}) {
 const uuidOk = value => /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(value || ""));
 const fighterCols = "id,full_name,nickname,photo_url,photo_path,height_cm,weight_kg,age_years,reach_cm,stance,wins,losses,draws,ko_wins,submission_wins,nationality,city,weight_class,organization,bio,extra_info,created_at,updated_at";
 const fightCols = "id,tournament_id,card_order,is_main_event,weight_class,rounds,status,result_text,red_fighter_id,blue_fighter_id,red_fighter:ufc_fighters!ufc_fights_red_fighter_id_fkey(" + fighterCols + "),blue_fighter:ufc_fighters!ufc_fights_blue_fighter_id_fkey(" + fighterCols + ")";
+const publicForecastCols = "id,title,price_stars,teaser,status,result_status,published_at";
 
 async function tournamentDetail(id, allowDraft = false) {
   const event = await dbOne("ufc_tournaments", { select: "*", id: "eq." + id });
@@ -245,7 +291,7 @@ async function tournamentDetail(id, allowDraft = false) {
   const fights = await dbGet("ufc_fights", { select: fightCols, tournament_id: "eq." + id, order: "card_order.asc" });
   for (const fight of (Array.isArray(fights) ? fights : [])) {
     fight.forecasts = await dbGet("ufc_forecasts", {
-      select: "id,title,prediction,method,confidence,price_rub,teaser,status,result_status,published_at",
+      select: publicForecastCols,
       fight_id: "eq." + fight.id, status: "eq.published", order: "published_at.desc"
     });
   }
@@ -275,7 +321,9 @@ app.get("/api/health", (req, res) => res.json({
   telegramConfigured: Boolean(BOT_TOKEN),
   time: new Date().toISOString()
 }));
-app.get("/api/config", (req, res) => res.json({ appName: "ROUND", botUsername: BOT_USERNAME || null }));
+app.get("/api/config", (req, res) => res.json({
+  appName: "ROUND", botUsername: BOT_USERNAME || null, paymentsEnabled: PAYMENTS_ENABLED
+}));
 
 app.post("/api/auth/telegram", asyncRoute(async (req, res) => {
   const user = verifyTelegramInitData(req.body?.initData || "");
@@ -306,17 +354,190 @@ app.get("/api/fights/:id", asyncRoute(async (req, res) => {
   const event = await dbOne("ufc_tournaments", { select: "id,title,status,event_date", id: "eq." + fight.tournament_id });
   if (!event || event.status !== "published") throw new HttpError(404, "Бой не найден.");
   const forecasts = await dbGet("ufc_forecasts", {
-    select: "id,title,prediction,method,confidence,price_rub,teaser,status,result_status,published_at",
+    select: publicForecastCols,
     fight_id: "eq." + fight.id, status: "eq.published", order: "published_at.desc"
   });
   res.json({ ...fight, tournament: event, forecasts: Array.isArray(forecasts) ? forecasts : [] });
 }));
-app.get("/api/forecasts/:id", asyncRoute(async (req, res) => {
-  if (!uuidOk(req.params.id)) throw new HttpError(400, "Некорректный ID анализа.");
-  const forecast = await dbOne("ufc_forecasts", { select: "*", id: "eq." + req.params.id, status: "eq.published" });
-  if (!forecast) throw new HttpError(404, "Анализ не найден.");
-  if (Number(forecast.price_rub) > 0) throw new HttpError(402, "Платный доступ пока не подключён. Полный текст остаётся закрытым.");
-  res.json(forecast);
+app.get("/api/forecasts/:id", requireTelegram, asyncRoute(async (req, res) => {
+  if (!uuidOk(req.params.id)) throw new HttpError(400, "Некорректный ID прогноза.");
+  const forecast = await dbOne("ufc_forecasts", { select: "*", id: "eq." + req.params.id });
+  if (!forecast) throw new HttpError(404, "Прогноз не найден.");
+  const owner = ADMIN_IDS.has(req.telegramUser.id);
+  let purchased = false;
+  if (Number(forecast.price_stars || 0) > 0) {
+    const purchase = await dbOne("ufc_forecast_purchases", {
+      select: "id,status", forecast_id: "eq." + forecast.id,
+      buyer_telegram_id: "eq." + req.telegramUser.id, status: "eq.paid"
+    });
+    purchased = Boolean(purchase);
+  }
+  if (forecast.status !== "published" && !owner && !purchased) throw new HttpError(404, "Прогноз не найден.");
+  if (Number(forecast.price_stars || 0) > 0 && !owner && !purchased) {
+    return res.json({
+      locked: true,
+      forecast: {
+        id: forecast.id, title: forecast.title, price_stars: forecast.price_stars,
+        teaser: forecast.teaser, result_status: forecast.result_status,
+        status: forecast.status
+      }
+    });
+  }
+  res.json({
+    locked: false, purchased, forecast: {
+      id: forecast.id, fight_id: forecast.fight_id, title: forecast.title,
+      prediction: forecast.prediction, winner_fighter_id: forecast.winner_fighter_id,
+      method: forecast.method, confidence: forecast.confidence,
+      price_stars: forecast.price_stars, teaser: forecast.teaser,
+      analysis: forecast.analysis, result_status: forecast.result_status,
+      status: forecast.status, published_at: forecast.published_at
+    }
+  });
+}));
+
+app.get("/api/my-forecasts", requireTelegram, asyncRoute(async (req, res) => {
+  const purchases = await dbGet("ufc_forecast_purchases", {
+    select: "id,forecast_id,forecast_title_snapshot,stars_amount,currency,paid_at,status",
+    buyer_telegram_id: "eq." + req.telegramUser.id, status: "eq.paid",
+    order: "paid_at.desc", limit: "200"
+  });
+  const items = [];
+  for (const purchase of (Array.isArray(purchases) ? purchases : [])) {
+    if (!purchase.forecast_id) continue;
+    const forecast = await dbOne("ufc_forecasts", {
+      select: "id,title,fight_id,prediction,winner_fighter_id,method,confidence,price_stars,teaser,analysis,result_status,status",
+      id: "eq." + purchase.forecast_id
+    });
+    if (forecast) items.push({ purchase, forecast });
+  }
+  res.json(items);
+}));
+
+app.post("/api/forecasts/:id/invoice", requireTelegram, asyncRoute(async (req, res) => {
+  if (!PAYMENTS_ENABLED) throw new HttpError(503, "Платная система пока выключена. Доступ к оплате будет открыт после настройки владельцем, имеющим право вести продажи.");
+  if (!uuidOk(req.params.id)) throw new HttpError(400, "Некорректный ID прогноза.");
+  const forecast = await dbOne("ufc_forecasts", {
+    select: "id,title,price_stars,status", id: "eq." + req.params.id, status: "eq.published"
+  });
+  if (!forecast) throw new HttpError(404, "Прогноз не найден или снят с публикации.");
+  const amount = Number(forecast.price_stars);
+  if (!Number.isInteger(amount) || amount < 1 || amount > 100000) throw new HttpError(400, "У этого прогноза не задана корректная цена в Stars.");
+  const existing = await dbOne("ufc_forecast_purchases", {
+    select: "*", forecast_id: "eq." + forecast.id,
+    buyer_telegram_id: "eq." + req.telegramUser.id, status: "in.(pending,paid)"
+  });
+  if (existing?.status === "paid") return res.json({ purchased: true });
+  let purchase = existing;
+  if (purchase && new Date(purchase.expires_at).getTime() <= Date.now()) {
+    await dbPatch("ufc_forecast_purchases", { id: "eq." + purchase.id, status: "eq.pending" }, { status: "expired", updated_at: new Date().toISOString() });
+    purchase = null;
+  }
+  if (!purchase) {
+    purchase = await dbInsert("ufc_forecast_purchases", {
+      invoice_payload: makeInvoicePayload(), forecast_id: forecast.id,
+      forecast_title_snapshot: forecast.title, buyer_telegram_id: req.telegramUser.id,
+      stars_amount: amount, currency: "XTR", status: "pending",
+      expires_at: new Date(Date.now() + 30 * 60 * 1000).toISOString()
+    });
+  }
+  try {
+    const invoiceUrl = await telegramApi("createInvoiceLink", {
+      title: forecast.title.slice(0, 32),
+      description: "Полный доступ к аналитическому прогнозу ROUND.",
+      payload: purchase.invoice_payload,
+      provider_token: "",
+      currency: "XTR",
+      prices: [{ label: "Прогноз ROUND", amount: purchase.stars_amount }]
+    });
+    res.json({ invoice_url: invoiceUrl, price_stars: purchase.stars_amount });
+  } catch (error) {
+    if (purchase.status === "pending") {
+      try { await dbPatch("ufc_forecast_purchases", { id: "eq." + purchase.id, status: "eq.pending" }, { status: "expired", updated_at: new Date().toISOString() }); } catch {}
+    }
+    throw error;
+  }
+}));
+
+app.post("/api/telegram/webhook", asyncRoute(async (req, res) => {
+  if (!PAYMENTS_ENABLED || !TELEGRAM_WEBHOOK_SECRET) throw new HttpError(503, "Telegram payment webhook is not enabled.");
+  if (!sameSecret(req.get("x-telegram-bot-api-secret-token"), TELEGRAM_WEBHOOK_SECRET)) throw new HttpError(401, "Invalid webhook secret.");
+  const update = req.body || {};
+  if (update.pre_checkout_query) {
+    const query = update.pre_checkout_query;
+    const payload = String(query.invoice_payload || "");
+    const purchase = await dbOne("ufc_forecast_purchases", { select: "*", invoice_payload: "eq." + payload });
+    let reason = "";
+    if (!purchase || purchase.status !== "pending" || new Date(purchase.expires_at).getTime() <= Date.now()) reason = "Счёт устарел. Создайте новый.";
+    else if (String(query.from?.id) !== String(purchase.buyer_telegram_id)) reason = "Этот счёт создан для другого пользователя.";
+    else if (query.currency !== "XTR" || Number(query.total_amount) !== Number(purchase.stars_amount)) reason = "Сумма или валюта счёта не совпадает.";
+    else {
+      const current = purchase.forecast_id ? await dbOne("ufc_forecasts", { select: "id,status,price_stars", id: "eq." + purchase.forecast_id }) : null;
+      if (!current || current.status !== "published" || Number(current.price_stars) !== Number(purchase.stars_amount)) reason = "Прогноз больше недоступен по этой цене.";
+    }
+    await telegramApi("answerPreCheckoutQuery", {
+      pre_checkout_query_id: query.id, ok: !reason,
+      ...(reason ? { error_message: reason } : {})
+    });
+    return res.json({ ok: true });
+  }
+
+  const payment = update.message?.successful_payment;
+  if (payment) {
+    const buyerId = String(update.message.from?.id || "");
+    const purchase = await dbOne("ufc_forecast_purchases", {
+      select: "*", invoice_payload: "eq." + String(payment.invoice_payload || "")
+    });
+    if (!purchase) throw new HttpError(409, "Не найден счёт для подтверждённого платежа.");
+    if (buyerId !== String(purchase.buyer_telegram_id) || payment.currency !== "XTR" || Number(payment.total_amount) !== Number(purchase.stars_amount)) {
+      throw new HttpError(409, "Данные успешного платежа не совпадают со счётом.");
+    }
+    if (purchase.status === "paid") {
+      if (purchase.telegram_payment_charge_id !== payment.telegram_payment_charge_id) throw new HttpError(409, "Конфликт повторного платежа.");
+      return res.json({ ok: true, duplicate: true });
+    }
+    if (purchase.status !== "pending") throw new HttpError(409, "Счёт уже закрыт и не может быть оплачен.");
+    const updated = await dbPatch("ufc_forecast_purchases", {
+      id: "eq." + purchase.id, status: "eq.pending"
+    }, {
+      status: "paid", telegram_payment_charge_id: payment.telegram_payment_charge_id,
+      provider_payment_charge_id: payment.provider_payment_charge_id || null,
+      paid_at: new Date().toISOString(), updated_at: new Date().toISOString()
+    });
+    if (!updated) {
+      const latest = await dbOne("ufc_forecast_purchases", { select: "status,telegram_payment_charge_id", id: "eq." + purchase.id });
+      if (latest?.status === "paid" && latest.telegram_payment_charge_id === payment.telegram_payment_charge_id) return res.json({ ok: true, duplicate: true });
+      throw new HttpError(409, "Не удалось зафиксировать платёж.");
+    }
+    await audit("0", "forecast_payment_received", "forecast", purchase.forecast_id, {
+      buyer_telegram_id: buyerId, stars_amount: purchase.stars_amount,
+      telegram_payment_charge_id: payment.telegram_payment_charge_id
+    });
+    return res.json({ ok: true });
+  }
+
+  const message = update.message;
+  const text = String(message?.text || "").trim();
+  if (message?.from?.id && /^\/(paysupport|support)(?:@\w+)?(?:\s|$)/i.test(text)) {
+    const supportText = "Запрос по оплате ROUND принят. Владелец уведомлён. Сохраните чек в Telegram и отправьте номер платежа, если потребуется уточнение.";
+    await telegramApi("sendMessage", { chat_id: message.chat.id, text: supportText });
+    for (const adminId of ADMIN_IDS) {
+      try {
+        await telegramApi("sendMessage", {
+          chat_id: Number(adminId),
+          text: "Запрос /paysupport от Telegram ID " + message.from.id + ". Сообщение: " + text.slice(0, 500)
+        });
+      } catch (error) { console.error("Could not notify payment support admin:", error.message); }
+    }
+    return res.json({ ok: true });
+  }
+  if (message?.from?.id && /^\/terms(?:@\w+)?(?:\s|$)/i.test(text)) {
+    await telegramApi("sendMessage", {
+      chat_id: message.chat.id,
+      text: "ROUND предоставляет аналитические материалы о спортивных поединках. Прогнозы являются мнением автора, не гарантируют исход и не являются ставками или букмекерской услугой. Приём оплаты доступен только после включения владельцем и при соблюдении применимых правил."
+    });
+    return res.json({ ok: true });
+  }
+  res.json({ ok: true });
 }));
 
 app.get("/api/admin/tournaments", requireAdmin, asyncRoute(async (req, res) => {
@@ -352,6 +573,34 @@ app.post("/api/admin/tournaments", requireAdmin, asyncRoute(async (req, res) => 
   await audit(req.telegramUser.id, "tournament_created", "tournament", row.id, { title, status });
   res.status(201).json(row);
 }));
+app.delete("/api/admin/tournaments/:id", requireAdmin, asyncRoute(async (req, res) => {
+  if (!uuidOk(req.params.id)) throw new HttpError(400, "Некорректный ID турнира.");
+  const event = await dbOne("ufc_tournaments", { select: "id,title,status", id: "eq." + req.params.id });
+  if (!event) throw new HttpError(404, "Турнир не найден.");
+  const fights = await dbGet("ufc_fights", { select: "id", tournament_id: "eq." + event.id });
+  const fightIds = (Array.isArray(fights) ? fights : []).map(x => x.id);
+  let forecasts = [];
+  if (fightIds.length) forecasts = await dbGet("ufc_forecasts", { select: "id,status", fight_id: "in.(" + fightIds.join(",") + ")" });
+  const forecastIds = (Array.isArray(forecasts) ? forecasts : []).map(x => x.id);
+  const purchases = forecastIds.length ? await dbGet("ufc_forecast_purchases", {
+    select: "id,status,forecast_id", forecast_id: "in.(" + forecastIds.join(",") + ")", status: "eq.paid"
+  }) : [];
+  for (const f of (Array.isArray(forecasts) ? forecasts : [])) {
+    await dbPatch("ufc_forecasts", { id: "eq." + f.id }, { status: "archived" });
+  }
+  if (Array.isArray(purchases) && purchases.length) {
+    await dbPatch("ufc_tournaments", { id: "eq." + event.id }, { status: "archived", updated_at: new Date().toISOString() });
+    await audit(req.telegramUser.id, "tournament_archived_with_sales", "tournament", event.id, { paid_purchases: purchases.length });
+    return res.json({ archived: true, paid_purchases: purchases.length, message: "Турнир архивирован: в нём есть оплаченные прогнозы, доступ покупателей сохранён." });
+  }
+  if (forecastIds.length) {
+    await dbPatch("ufc_forecast_purchases", { forecast_id: "in.(" + forecastIds.join(",") + ")", status: "eq.pending" }, { status: "expired", updated_at: new Date().toISOString() });
+  }
+  await supa(restPath("ufc_tournaments", { id: "eq." + event.id }), { method: "DELETE", headers: { Prefer: "return=representation" } });
+  await audit(req.telegramUser.id, "tournament_deleted", "tournament", event.id, { title: event.title, fights: fightIds.length });
+  res.json({ deleted: true });
+}));
+
 app.patch("/api/admin/tournaments/:id", requireAdmin, asyncRoute(async (req, res) => {
   if (!uuidOk(req.params.id)) throw new HttpError(400, "Некорректный ID турнира.");
   const body = req.body || {}, patch = {};
@@ -522,6 +771,31 @@ app.patch("/api/admin/fights/:id", requireAdmin, asyncRoute(async (req, res) => 
   res.json(row);
 }));
 
+app.delete("/api/admin/fights/:id", requireAdmin, asyncRoute(async (req, res) => {
+  if (!uuidOk(req.params.id)) throw new HttpError(400, "Некорректный ID боя.");
+  const fight = await dbOne("ufc_fights", { select: "id,tournament_id,status", id: "eq." + req.params.id });
+  if (!fight) throw new HttpError(404, "Бой не найден.");
+  const forecasts = await dbGet("ufc_forecasts", { select: "id,status", fight_id: "eq." + fight.id });
+  const ids = (Array.isArray(forecasts) ? forecasts : []).map(x => x.id);
+  const purchases = ids.length ? await dbGet("ufc_forecast_purchases", {
+    select: "id", forecast_id: "in.(" + ids.join(",") + ")", status: "eq.paid"
+  }) : [];
+  for (const f of (Array.isArray(forecasts) ? forecasts : [])) {
+    await dbPatch("ufc_forecasts", { id: "eq." + f.id }, { status: "archived" });
+  }
+  if (Array.isArray(purchases) && purchases.length) {
+    await dbPatch("ufc_fights", { id: "eq." + fight.id }, { status: "cancelled", updated_at: new Date().toISOString() });
+    await audit(req.telegramUser.id, "fight_archived_with_sales", "fight", fight.id, { paid_purchases: purchases.length });
+    return res.json({ archived: true, paid_purchases: purchases.length, message: "Бой отменён и архивирован: купленные прогнозы сохранены у покупателей." });
+  }
+  if (ids.length) {
+    await dbPatch("ufc_forecast_purchases", { forecast_id: "in.(" + ids.join(",") + ")", status: "eq.pending" }, { status: "expired", updated_at: new Date().toISOString() });
+  }
+  await supa(restPath("ufc_fights", { id: "eq." + fight.id }), { method: "DELETE", headers: { Prefer: "return=representation" } });
+  await audit(req.telegramUser.id, "fight_deleted", "fight", fight.id, { tournament_id: fight.tournament_id });
+  res.json({ deleted: true });
+}));
+
 app.get("/api/admin/forecasts", requireAdmin, asyncRoute(async (req, res) => {
   const params = { select:"*", order:"created_at.desc", limit:"500" };
   if (req.query.fight_id && uuidOk(req.query.fight_id)) params.fight_id = "eq." + req.query.fight_id;
@@ -530,22 +804,73 @@ app.get("/api/admin/forecasts", requireAdmin, asyncRoute(async (req, res) => {
 }));
 app.post("/api/admin/forecasts", requireAdmin, asyncRoute(async (req, res) => {
   const body = req.body || {};
-  if (!uuidOk(body.fight_id)) throw new HttpError(400, "Выберите бой.");
-  const title = String(body.title || "").trim(), prediction = String(body.prediction || "").trim(), analysis = String(body.analysis || "").trim();
-  const price = Number(body.price_rub || 0), confidence = body.confidence === "" || body.confidence == null ? null : Number(body.confidence);
-  if (title.length < 2 || prediction.length < 2 || analysis.length < 10) throw new HttpError(400, "Заполните заголовок, прогноз и полный анализ (минимум 10 символов).");
-  if (!Number.isFinite(price) || price < 0 || price > 100000) throw new HttpError(400, "Проверьте цену.");
+  if (!uuidOk(body.fight_id) || !uuidOk(body.winner_fighter_id)) throw new HttpError(400, "Выберите бой и победителя из двух участников.");
+  const fight = await dbOne("ufc_fights", { select: "id,red_fighter_id,blue_fighter_id", id: "eq." + body.fight_id });
+  if (!fight) throw new HttpError(404, "Бой не найден.");
+  if (![fight.red_fighter_id, fight.blue_fighter_id].includes(body.winner_fighter_id)) throw new HttpError(400, "Победитель должен быть одним из двух бойцов выбранного боя.");
+  const winner = await dbOne("ufc_fighters", { select: "id,full_name", id: "eq." + body.winner_fighter_id });
+  if (!winner) throw new HttpError(404, "Профиль выбранного бойца не найден.");
+  const title = String(body.title || "").trim(), analysis = String(body.analysis || "").trim();
+  const price = Number(body.price_stars || 0), confidence = body.confidence === "" || body.confidence == null ? null : Number(body.confidence);
+  if (title.length < 2 || title.length > 140 || analysis.length < 10) throw new HttpError(400, "Заполните заголовок и полный анализ (минимум 10 символов).");
+  if (!Number.isInteger(price) || price < 0 || price > 100000) throw new HttpError(400, "Цена должна быть целым числом от 0 до 100 000 Stars.");
   if (confidence !== null && (!Number.isInteger(confidence) || confidence < 1 || confidence > 10)) throw new HttpError(400, "Уверенность должна быть от 1 до 10.");
   const status = body.status === "published" ? "published" : "draft";
   const row = await dbInsert("ufc_forecasts", {
-    fight_id: body.fight_id, title: title.slice(0,140), prediction: prediction.slice(0,300),
-    method: String(body.method || "").slice(0,140) || null, confidence, price_rub: price,
+    fight_id: fight.id, title: title.slice(0,140), prediction: winner.full_name,
+    winner_fighter_id: winner.id, method: String(body.method || "").slice(0,140) || null,
+    confidence, price_stars: price, price_rub: 0,
     teaser: String(body.teaser || "").slice(0,1000) || null, analysis, status,
-    published_at: status === "published" ? new Date().toISOString() : null, created_by: req.telegramUser.id
+    published_at: status === "published" ? new Date().toISOString() : null,
+    created_by: req.telegramUser.id
   });
-  await audit(req.telegramUser.id, "forecast_created", "forecast", row.id, { status, price_rub: price });
+  await audit(req.telegramUser.id, "forecast_created", "forecast", row.id, { status, price_stars: price, winner_fighter_id: winner.id });
   res.status(201).json(row);
 }));
+app.delete("/api/admin/forecasts/:id", requireAdmin, asyncRoute(async (req, res) => {
+  if (!uuidOk(req.params.id)) throw new HttpError(400, "Некорректный ID прогноза.");
+  const forecast = await dbOne("ufc_forecasts", { select: "id,title,status", id: "eq." + req.params.id });
+  if (!forecast) throw new HttpError(404, "Прогноз не найден.");
+  const purchases = await dbGet("ufc_forecast_purchases", {
+    select: "id", forecast_id: "eq." + forecast.id, status: "eq.paid"
+  });
+  await dbPatch("ufc_forecasts", { id: "eq." + forecast.id }, { status: "archived" });
+  if (Array.isArray(purchases) && purchases.length) {
+    await audit(req.telegramUser.id, "forecast_archived_with_sales", "forecast", forecast.id, { paid_purchases: purchases.length });
+    return res.json({ archived: true, paid_purchases: purchases.length, message: "Прогноз архивирован: доступ покупателей сохранён." });
+  }
+  await dbPatch("ufc_forecast_purchases", { forecast_id: "eq." + forecast.id, status: "eq.pending" }, { status: "expired", updated_at: new Date().toISOString() });
+  await supa(restPath("ufc_forecasts", { id: "eq." + forecast.id }), { method: "DELETE", headers: { Prefer: "return=representation" } });
+  await audit(req.telegramUser.id, "forecast_deleted", "forecast", forecast.id, { title: forecast.title });
+  res.json({ deleted: true });
+}));
+
+app.get("/api/admin/purchases", requireAdmin, asyncRoute(async (req, res) => {
+  const rows = await dbGet("ufc_forecast_purchases", {
+    select: "id,forecast_id,forecast_title_snapshot,buyer_telegram_id,stars_amount,currency,status,telegram_payment_charge_id,created_at,paid_at,refunded_at",
+    order: "created_at.desc", limit: "500"
+  });
+  res.json(Array.isArray(rows) ? rows : []);
+}));
+
+app.post("/api/admin/purchases/:id/refund", requireAdmin, asyncRoute(async (req, res) => {
+  if (!uuidOk(req.params.id)) throw new HttpError(400, "Некорректный ID покупки.");
+  if (!PAYMENTS_ENABLED) throw new HttpError(503, "Возвраты через Telegram пока выключены.");
+  const purchase = await dbOne("ufc_forecast_purchases", { select: "*", id: "eq." + req.params.id });
+  if (!purchase || purchase.status !== "paid" || !purchase.telegram_payment_charge_id) throw new HttpError(409, "Покупка не оплачена или уже возвращена.");
+  await telegramApi("refundStarPayment", {
+    user_id: Number(purchase.buyer_telegram_id),
+    telegram_payment_charge_id: purchase.telegram_payment_charge_id
+  });
+  const updated = await dbPatch("ufc_forecast_purchases", {
+    id: "eq." + purchase.id, status: "eq.paid"
+  }, { status: "refunded", refunded_at: new Date().toISOString(), updated_at: new Date().toISOString() });
+  await audit(req.telegramUser.id, "forecast_payment_refunded", "forecast", purchase.forecast_id, {
+    purchase_id: purchase.id, stars_amount: purchase.stars_amount
+  });
+  res.json(updated || { refunded: true });
+}));
+
 app.patch("/api/admin/forecasts/:id/result", requireAdmin, asyncRoute(async (req, res) => {
   if (!uuidOk(req.params.id)) throw new HttpError(400, "Некорректный ID прогноза.");
   const result = String(req.body?.result_status || "");
@@ -568,6 +893,9 @@ app.use((error, req, res, next) => {
 });
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
-  app.listen(PORT, "0.0.0.0", () => console.log("ROUND UFC Mini App listening on " + PORT));
+  app.listen(PORT, "0.0.0.0", () => {
+    console.log("ROUND UFC Mini App listening on " + PORT);
+    void configureTelegramWebhook();
+  });
 }
 export { app, verifyTelegramInitData, parseFighterCharacteristics, normalizeFighterPayload, slugify };
