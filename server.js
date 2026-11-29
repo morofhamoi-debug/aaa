@@ -359,16 +359,18 @@ app.get("/api/fights/:id", asyncRoute(async (req, res) => {
   });
   res.json({ ...fight, tournament: event, forecasts: Array.isArray(forecasts) ? forecasts : [] });
 }));
-app.get("/api/forecasts/:id", requireTelegram, asyncRoute(async (req, res) => {
+app.get("/api/forecasts/:id", asyncRoute(async (req, res) => {
   if (!uuidOk(req.params.id)) throw new HttpError(400, "Некорректный ID прогноза.");
   const forecast = await dbOne("ufc_forecasts", { select: "*", id: "eq." + req.params.id });
   if (!forecast) throw new HttpError(404, "Прогноз не найден.");
-  const owner = ADMIN_IDS.has(req.telegramUser.id);
+  const rawInitData = req.get("x-telegram-init-data") || "";
+  const user = rawInitData ? verifyTelegramInitData(rawInitData) : null;
+  const owner = Boolean(user && ADMIN_IDS.has(user.id));
   let purchased = false;
-  if (Number(forecast.price_stars || 0) > 0) {
+  if (Number(forecast.price_stars || 0) > 0 && user) {
     const purchase = await dbOne("ufc_forecast_purchases", {
       select: "id,status", forecast_id: "eq." + forecast.id,
-      buyer_telegram_id: "eq." + req.telegramUser.id, status: "eq.paid"
+      buyer_telegram_id: "eq." + user.id, status: "eq.paid"
     });
     purchased = Boolean(purchase);
   }
