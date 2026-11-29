@@ -19,3 +19,7 @@ services:
         sync: false
       - key: ADMIN_TELEGRAM_IDS
         value: "7800810111"
+      - key: PAYMENTS_ENABLED
+        value: "false"
+      - key: TELEGRAM_WEBHOOK_SECRET
+        sync: false
