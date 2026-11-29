@@ -141,6 +141,31 @@ before update or delete on public.ufc_forecasts
 for each row execute function public.ufc_guard_published_forecast();
 
 -- Private server access only. The Render service uses the server-side service-role key.
+-- Explicit service_role policies keep the API boundary clear; no client-role policies exist.
+drop policy if exists ufc_users_service_role_all on public.ufc_users;
+create policy ufc_users_service_role_all on public.ufc_users
+  for all to service_role using (true) with check (true);
+
+drop policy if exists ufc_tournaments_service_role_all on public.ufc_tournaments;
+create policy ufc_tournaments_service_role_all on public.ufc_tournaments
+  for all to service_role using (true) with check (true);
+
+drop policy if exists ufc_fighters_service_role_all on public.ufc_fighters;
+create policy ufc_fighters_service_role_all on public.ufc_fighters
+  for all to service_role using (true) with check (true);
+
+drop policy if exists ufc_fights_service_role_all on public.ufc_fights;
+create policy ufc_fights_service_role_all on public.ufc_fights
+  for all to service_role using (true) with check (true);
+
+drop policy if exists ufc_forecasts_service_role_all on public.ufc_forecasts;
+create policy ufc_forecasts_service_role_all on public.ufc_forecasts
+  for all to service_role using (true) with check (true);
+
+drop policy if exists ufc_admin_audit_service_role_all on public.ufc_admin_audit;
+create policy ufc_admin_audit_service_role_all on public.ufc_admin_audit
+  for all to service_role using (true) with check (true);
+
 alter table public.ufc_users enable row level security;
 alter table public.ufc_tournaments enable row level security;
 alter table public.ufc_fighters enable row level security;
