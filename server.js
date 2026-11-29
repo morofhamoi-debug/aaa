@@ -17,6 +17,7 @@ const BOT_USERNAME = (process.env.TELEGRAM_BOT_USERNAME || "").replace(/^@/, "")
 const PAYMENTS_ENABLED = process.env.PAYMENTS_ENABLED === "true";
 const TELEGRAM_WEBHOOK_SECRET = process.env.TELEGRAM_WEBHOOK_SECRET || "";
 const FORECAST_TERMS_VERSION = "2026-11-30";
+let PAYMENT_WEBHOOK_READY = false;
 
 class HttpError extends Error {
   constructor(status, message) { super(message); this.status = status; }
@@ -119,8 +120,10 @@ async function configureTelegramWebhook() {
       allowed_updates: ["message", "pre_checkout_query"],
       drop_pending_updates: false
     });
+    PAYMENT_WEBHOOK_READY = true;
     console.log("ROUND Telegram payment webhook configured.");
   } catch (error) {
+    PAYMENT_WEBHOOK_READY = false;
     console.error("ROUND Telegram webhook configuration failed:", error.message);
   }
 }
@@ -323,7 +326,7 @@ app.get("/api/health", (req, res) => res.json({
   time: new Date().toISOString()
 }));
 app.get("/api/config", (req, res) => res.json({
-  appName: "ROUND", botUsername: BOT_USERNAME || null, paymentsEnabled: PAYMENTS_ENABLED
+  appName: "ROUND", botUsername: BOT_USERNAME || null, paymentsEnabled: PAYMENTS_ENABLED && PAYMENT_WEBHOOK_READY
 }));
 
 app.post("/api/auth/telegram", asyncRoute(async (req, res) => {
@@ -417,7 +420,7 @@ app.get("/api/my-forecasts", requireTelegram, asyncRoute(async (req, res) => {
 }));
 
 app.post("/api/forecasts/:id/invoice", requireTelegram, asyncRoute(async (req, res) => {
-  if (!PAYMENTS_ENABLED) throw new HttpError(503, "Платная система пока выключена. Доступ к оплате будет открыт после настройки владельцем, имеющим право вести продажи.");
+  if (!PAYMENTS_ENABLED || !PAYMENT_WEBHOOK_READY) throw new HttpError(503, "Платная система пока выключена или Telegram webhook ещё не готов.");
   if (!uuidOk(req.params.id)) throw new HttpError(400, "Некорректный ID прогноза.");
   const forecast = await dbOne("ufc_forecasts", {
     select: "id,title,price_stars,status", id: "eq." + req.params.id, status: "eq.published"
@@ -475,7 +478,7 @@ app.post("/api/forecasts/:id/invoice", requireTelegram, asyncRoute(async (req, r
 }));
 
 app.post("/api/telegram/webhook", asyncRoute(async (req, res) => {
-  if (!PAYMENTS_ENABLED || !TELEGRAM_WEBHOOK_SECRET) throw new HttpError(503, "Telegram payment webhook is not enabled.");
+  if (!PAYMENTS_ENABLED || !PAYMENT_WEBHOOK_READY || !TELEGRAM_WEBHOOK_SECRET) throw new HttpError(503, "Telegram payment webhook is not enabled.");
   if (!sameSecret(req.get("x-telegram-bot-api-secret-token"), TELEGRAM_WEBHOOK_SECRET)) throw new HttpError(401, "Invalid webhook secret.");
   const update = req.body || {};
   if (update.pre_checkout_query) {
@@ -871,7 +874,7 @@ app.get("/api/admin/purchases", requireAdmin, asyncRoute(async (req, res) => {
 
 app.post("/api/admin/purchases/:id/refund", requireAdmin, asyncRoute(async (req, res) => {
   if (!uuidOk(req.params.id)) throw new HttpError(400, "Некорректный ID покупки.");
-  if (!PAYMENTS_ENABLED) throw new HttpError(503, "Возвраты через Telegram пока выключены.");
+  if (!PAYMENTS_ENABLED || !PAYMENT_WEBHOOK_READY) throw new HttpError(503, "Возвраты через Telegram пока выключены.");
   const purchase = await dbOne("ufc_forecast_purchases", { select: "*", id: "eq." + req.params.id });
   if (!purchase || purchase.status !== "paid" || !purchase.telegram_payment_charge_id) throw new HttpError(409, "Покупка не оплачена или уже возвращена.");
   await telegramApi("refundStarPayment", {
