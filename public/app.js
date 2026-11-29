@@ -135,8 +135,11 @@ async function openForecast(id) {
     if (result.locked) {
       const price = Number(result.forecast.price_stars||0);
       showModal(result.forecast.title,
-        '<div class="forecast-buy-dialog"><div class="forecast-lock-icon">⌑</div><h3>Прогноз закрыт</h3><p>Полный анализ и имя победителя станут доступны после покупки.</p><div class="stars-price">'+price.toLocaleString("ru-RU")+' ⭐</div><button class="primary-btn" id="modalBuyForecast" '+(state.paymentsEnabled?'':'disabled')+'>'+(state.paymentsEnabled?'Оплатить '+price.toLocaleString("ru-RU")+' ⭐':'Покупка временно отключена')+'</button><small class="field-hint">'+(state.paymentsEnabled?'После нажатия откроется окно оплаты самого Telegram.':'Платежи не включены для этой версии приложения.')+'</small><p class="field-hint">Покупка открывает цифровой аналитический материал. Это мнение автора, а не ставка или гарантия результата. Нажимая «Оплатить», вы подтверждаете покупку. Поддержка: /paysupport.</p></div>');
-      document.getElementById("modalBuyForecast")?.addEventListener("click",event=>buyForecast(id,event.currentTarget));
+        '<div class="forecast-buy-dialog"><div class="forecast-lock-icon">⌑</div><h3>Прогноз закрыт</h3><p>Полный анализ и имя победителя станут доступны после покупки.</p><div class="stars-price">'+price.toLocaleString("ru-RU")+' ⭐</div><label class="terms-check"><input id="purchaseTerms" type="checkbox"><span>Я прочитал(а) и принимаю условия покупки цифрового материала.</span></label><button class="primary-btn" id="modalBuyForecast" disabled>'+(state.paymentsEnabled?'Оплатить '+price.toLocaleString("ru-RU")+' ⭐':'Покупка временно отключена')+'</button><small class="field-hint">'+(state.paymentsEnabled?'После нажатия откроется окно оплаты самого Telegram.':'Платежи не включены для этой версии приложения.')+'</small><p class="field-hint">ROUND продаёт цифровой аналитический материал. Это мнение автора, а не ставка или гарантия результата. Поддержка по оплате: /paysupport.</p></div>');
+      const terms=document.getElementById("purchaseTerms");
+      const payButton=document.getElementById("modalBuyForecast");
+      terms?.addEventListener("change",()=>{if(payButton)payButton.disabled=!terms.checked||!state.paymentsEnabled;});
+      payButton?.addEventListener("click",event=>buyForecast(id,event.currentTarget));
       return;
     }
     const f=result.forecast||{};
@@ -151,6 +154,10 @@ async function buyForecast(id, button=null) {
   }
   if (!initData || !tg?.openInvoice) {
     say("Откройте ROUND внутри Telegram, чтобы оплатить прогноз.");
+    return;
+  }
+  if (!document.getElementById("purchaseTerms")?.checked) {
+    say("Перед оплатой подтвердите согласие с условиями покупки.");
     return;
   }
   await createForecastInvoice(id, button);
@@ -206,7 +213,7 @@ async function renderFight(f,admin=false) {
     const owned=ownedMap.get(x.id);
     const result=x.result_status!=="pending"?'<span class="chip '+(x.result_status==="win"?"win":"loss")+'">'+esc(forecastStatus(x.result_status).toUpperCase())+'</span>':'<span class="chip">ОЖИДАЕТСЯ</span>';
     if (price>0 && !owned && !admin) {
-      return '<article class="forecast-card forecast-locked"><div class="forecast-top"><h3>'+esc(x.title)+'</h3><span class="chip">ЗАКРЫТЫЙ ПРОГНОЗ</span></div><div class="forecast-teaser">'+esc(x.teaser||"Авторский аналитический материал по этому поединку.")+'</div><div class="forecast-blur-wrap"><div class="forecast-blur-content"><span>ПОБЕДИТЕЛЬ</span><strong>████████████</strong><span>ПОЛНЫЙ АНАЛИЗ</span><strong>████████████████</strong><p>Тактика · сценарии · разбор боя</p></div><div class="forecast-lock-layer"><div class="forecast-lock-mark">⌑</div><strong>Прогноз скрыт</strong><span>Откройте полный материал</span><div class="stars-price">'+price.toLocaleString("ru-RU")+' ⭐</div><button class="primary-btn forecast-buy" data-id="'+esc(x.id)+'" '+(state.paymentsEnabled?'':'disabled')+'>'+(state.paymentsEnabled?'Купить прогноз':'Покупка временно отключена')+'</button></div></div><div class="forecast-foot"><span>'+(x.published_at?'Опубликован':'Аналитический материал')+'</span><b>'+price.toLocaleString("ru-RU")+' ⭐</b></div></article>';
+      return '<article class="forecast-card forecast-locked"><div class="forecast-top"><h3>'+esc(x.title)+'</h3><span class="chip">ЗАКРЫТЫЙ ПРОГНОЗ</span></div><div class="forecast-teaser">'+esc(x.teaser||"Авторский аналитический материал по этому поединку.")+'</div><div class="forecast-blur-wrap"><div class="forecast-blur-content"><span>ПОБЕДИТЕЛЬ</span><strong>████████████</strong><span>ПОЛНЫЙ АНАЛИЗ</span><strong>████████████████</strong><p>Тактика · сценарии · разбор боя</p></div><div class="forecast-lock-layer"><div class="forecast-lock-mark">⌑</div><strong>Прогноз скрыт</strong><span>Откройте полный материал</span><div class="stars-price">'+price.toLocaleString("ru-RU")+' ⭐</div><button class="primary-btn forecast-buy" data-id="'+esc(x.id)+'" '+(state.paymentsEnabled?'':'disabled')+'>'+(state.paymentsEnabled?'Открыть и оплатить':'Покупка временно отключена')+'</button></div></div><div class="forecast-foot"><span>'+(x.published_at?'Опубликован':'Аналитический материал')+'</span><b>'+price.toLocaleString("ru-RU")+' ⭐</b></div></article>';
     }
     const winner=owned?.forecast?.prediction || x.prediction || "";
     const method=owned?.forecast?.method || x.method || "";
@@ -224,7 +231,7 @@ async function renderFight(f,admin=false) {
     }
     await openForecast(button.dataset.id);
   }));
-  document.querySelectorAll(".forecast-buy").forEach(button=>button.addEventListener("click",()=>buyForecast(button.dataset.id,button)));
+  document.querySelectorAll(".forecast-buy").forEach(button=>button.addEventListener("click",()=>openForecast(button.dataset.id)));
 }
 function modalField(label,id,value="",type="text",hint="") {
   return '<div class="field"><label for="'+id+'">'+esc(label)+'</label><input id="'+id+'" type="'+type+'" value="'+esc(value)+'">'+(hint?'<small class="field-hint">'+esc(hint)+'</small>':"")+'</div>';
