@@ -33,7 +33,7 @@ export function createFighterManager(deps) {
       '</div></section>' +
       '<section class="form-section"><header><span>02</span><div><h4>Физические данные</h4><p>Антропометрия и дивизион</p></div></header>' +
       '<div class="field-grid">' +
-      field("Возраст, лет", "age_years", f.age_years, "number", "", false, "18", "60") +
+      field("Возраст, лет", "age_years", f.age_years, "number", "", false, "14", "100") +
       field("Рост, см", "height_cm", f.height_cm, "number", "", false, "120", "230") +
       field("Вес, кг", "weight_kg", f.weight_kg, "number", "", false, "30", "200", "0.1") +
       field("Размах рук, см", "reach_cm", f.reach_cm, "number", "Необязательно", false, "120", "250") +
