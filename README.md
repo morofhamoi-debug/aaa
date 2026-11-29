@@ -15,15 +15,16 @@ The visual system uses a restrained black-and-red palette, a responsive fighter 
 - Owner-only admin panel (default Telegram owner ID: `7800810111`).
 - Create, edit, publish, finish, and archive tournaments.
 - Upload a tournament poster.
-- Add a fight in three steps: red-corner fighter → blue-corner fighter → fight details.
-- Select an existing fighter from the database, or create a new profile.
+- Add fighter profiles and all their characteristics first in the dedicated **Бойцы** section.
+- Create a tournament from the **Турниры** section.
+- After saving a tournament, add its fight card by selecting two existing fighter profiles from the shared database. The fight wizard does not create or edit fighter profiles.
 - Upload transparent PNG/WebP fighter cutouts (JPEG is also supported).
 - Public fighter directory with pagination, search by name, nickname, country, city, organization, and weight class.
 - Dedicated fighter profiles with record, KO/TKO wins, submission wins, physical metrics, biography, and extra details.
 - Owner-only create, edit, and delete. Deletion is blocked when a fighter is already referenced by a tournament fight, protecting historical fight cards.
 - Structured fighter form split into personal details, physical data, record, and biography/additional information.
 - Fighter photos uploaded to Supabase Storage through the authenticated server; old photos are cleaned up when replaced or when an unused profile is deleted.
-- Legacy multiline fighter entry is retained for compatibility with the fight-card wizard and existing records. Paste format (legacy), in this fixed order:
+- Legacy multiline fighter entry is retained for compatibility with older data and server-side requests. Paste format (legacy), in this fixed order:
   1. Full name
   2. Height (cm)
   3. Weight (kg)

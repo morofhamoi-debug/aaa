@@ -2,7 +2,7 @@ import { createFighterManager } from "./fighters.js";
 
 const tg = window.Telegram?.WebApp || null;
 const initData = tg?.initData || "";
-const state = { user:null, isAdmin:false, page:"fighters", tournament:null, fight:null, returnAdmin:false };
+const state = { user:null, isAdmin:false, page:"events", tournament:null, fight:null, returnAdmin:false };
 const main = document.getElementById("mainView");
 const modalRoot = document.getElementById("modalRoot");
 const toast = document.getElementById("toast");
@@ -50,7 +50,7 @@ async function boot() {
     document.getElementById("telegramNotice").classList.remove("hidden");
     document.getElementById("adminButton").classList.add("hidden");
   }
-  await fighterManager.renderList();
+  await renderEvents();
 }
 async function renderEvents() {
   state.page="events";setNav("events");
@@ -61,9 +61,10 @@ async function renderEvents() {
       const dateText=date(e.event_date);
       return '<article class="event-card" data-event="'+esc(e.id)+'"><div class="event-art">'+(e.poster_url?'<img src="'+esc(e.poster_url)+'" alt="">':"")+'<div class="art-label">UFC<b>'+esc(e.title.replace(/^UFC\s*/i,""))+'</b></div></div><div class="event-body"><div class="event-meta"><span>'+esc(dateText)+'</span><span>UPCOMING EVENT</span></div><h3>'+esc(e.title)+'</h3><div class="event-place">'+esc([e.venue,e.location].filter(Boolean).join(" · ")||"Место проведения уточняется")+'</div><div class="event-foot"><span>Открыть турнир</span><span class="arrow">↗</span></div></div></article>';
     }).join("");
-    const hero='<section class="hero"><div class="kicker"><i></i> UFC · FIGHT CALENDAR</div><div class="hero-row"><div class="hero-copy"><p class="eyebrow">ROUND BY ROUND</p><h1>Ближе к<br><em>октагону.</em></h1><p>Календарь UFC, профили бойцов, статистика и независимый разбор поединков.</p><button class="primary-btn" id="browse">Смотреть турниры <span>↗</span></button></div><div class="hero-symbol"><div class="orbit o1"></div><div class="orbit o2"></div><b>VS</b><small>FIGHT<br>INSIGHT</small></div></div><div class="hero-foot"><span>01 / UFC</span><span>SPORT ANALYTICS · NOT A BOOKMAKER</span></div></section>';
-    main.innerHTML=hero+'<section class="section" id="events"><div class="section-title"><div><p class="eyebrow">FIGHT CALENDAR</p><h2>Ближайшие турниры</h2></div><span>'+events.length+' EVENTS</span></div><div class="event-grid">'+(cards||empty("Турниры пока не добавлены","Здесь появятся ближайшие события UFC после того, как владелец добавит их через админ-панель."))+'</div><p class="legal">ROUND — площадка спортивной информации и аналитики. Мы не принимаем ставки, не устанавливаем коэффициенты и не гарантируем исходы боёв.</p></section>';
+    const hero='<section class="hero"><div class="kicker"><i></i> UFC · FIGHT CALENDAR</div><div class="hero-row"><div class="hero-copy"><p class="eyebrow">ROUND BY ROUND</p><h1>Ближе к<br><em>октагону.</em></h1><p>База бойцов, календарь турниров и карточки поединков — в одном месте.</p><button class="primary-btn" id="browse">Смотреть турниры <span>↗</span></button></div><div class="hero-symbol"><div class="orbit o1"></div><div class="orbit o2"></div><b>VS</b><small>FIGHT<br>INSIGHT</small></div></div><div class="hero-foot"><span>01 / UFC</span><span>SPORT ANALYTICS · NOT A BOOKMAKER</span></div></section>';
+    main.innerHTML=hero+'<section class="section" id="events"><div class="section-title"><div><p class="eyebrow">FIGHT CALENDAR</p><h2>Ближайшие турниры</h2></div><div class="event-section-actions"><span>'+events.length+' EVENTS</span>'+(state.isAdmin?'<button class="primary-btn" id="createTournament">+ Создать турнир</button>':'')+'</div></div>'+(state.isAdmin?'<p class="owner-flow-note">Сначала добавь бойцов во вкладке «Бойцы», затем создай турнир и выбери участников из готового списка.</p>':'')+'<div class="event-grid">'+(cards||empty("Турниры пока не добавлены","Здесь появятся ближайшие события UFC после публикации владельцем."))+'</div><p class="legal">ROUND — площадка спортивной информации и аналитики. Мы не принимаем ставки, не устанавливаем коэффициенты и не гарантируем исходы боёв.</p></section>';
     document.getElementById("browse")?.addEventListener("click",()=>document.getElementById("events")?.scrollIntoView({behavior:"smooth"}));
+    document.getElementById("createTournament")?.addEventListener("click",()=>{haptic();eventForm();});
     document.querySelectorAll("[data-event]").forEach(el=>el.addEventListener("click",()=>{haptic();openEvent(el.dataset.event,false);}));
   } catch(e) { main.innerHTML=empty("Не удалось загрузить турниры",e.message); }
 }
@@ -184,6 +185,7 @@ function localDate(value) {
 }
 function eventForm(event=null) {
   const edit=Boolean(event);
+  const returnToAdmin = state.page === "admin";
   const body='<form id="eventForm">'+modalField("Название турнира","eventTitle",event?.title||"")+
   modalField("Дата и время","eventDate",localDate(event?.event_date),"datetime-local")+
   '<div class="field-grid">'+modalField("Арена","eventVenue",event?.venue||"")+modalField("Город / страна","eventLocation",event?.location||"")+'</div>'+
@@ -198,71 +200,71 @@ function eventForm(event=null) {
     try{
       const payload={title:document.getElementById("eventTitle").value,event_date:document.getElementById("eventDate").value,venue:document.getElementById("eventVenue").value,location:document.getElementById("eventLocation").value,description:document.getElementById("eventDesc").value,status:document.getElementById("eventStatus").value};
       const file=document.getElementById("eventPoster").files[0];if(file){const image=await upload(file,"tournament");payload.poster_url=image.url;payload.poster_path=image.path;}
-      await api(edit?"/api/admin/tournaments/"+event.id:"/api/admin/tournaments",{method:edit?"PATCH":"POST",body:payload});
-      closeModal();say(edit?"Турнир обновлён.":"Турнир создан.");renderAdmin("tournaments");
+      const saved = await api(edit?"/api/admin/tournaments/"+event.id:"/api/admin/tournaments",{method:edit?"PATCH":"POST",body:payload});
+      closeModal();
+      if (edit) {
+        say("Турнир обновлён.");
+        if (returnToAdmin) renderAdmin("tournaments"); else renderEvents();
+      } else {
+        say("Турнир создан. Теперь добавь поединки из базы бойцов.");
+        if (saved?.id) openEvent(saved.id,true); else renderAdmin("tournaments");
+      }
     }catch(err){say(err.message);button.disabled=false;button.textContent=edit?"Сохранить":"Создать турнир";}
   };
-}
-function fighterForm(fields=true, fighter=null) {
-  return fighterManager.formMarkup(fields, fighter);
-}
-async function saveFighter(container, fighter=null) {
-  const result = await fighterManager.save(container, fighter);
-  return result.id;
-}
-async function editFighterForm(fighter) {
-  return fighterManager.edit(fighter, () => renderAdmin("fighters"));
-}
-async function standaloneFighterForm() {
-  return fighterManager.create(() => renderAdmin("fighters"));
 }
 async function fighterWizard(tournamentId,suggestedOrder=1) {
   try {
     const fighters = await loadFighterDirectory();
+    if (fighters.length < 2) {
+      showModal("Сначала добавь бойцов",
+        '<div class="wizard-empty"><p>Для создания поединка нужны два разных профиля в базе. Добавь бойцов и их характеристики в разделе «Бойцы» — здесь ты будешь только выбирать готовые профили.</p><div class="form-actions"><button class="secondary-btn" id="cancelWizard">Отмена</button><button class="primary-btn" id="openFighterLibrary">Открыть базу бойцов</button></div></div>');
+      document.getElementById("cancelWizard").onclick = closeModal;
+      document.getElementById("openFighterLibrary").onclick = () => { closeModal(); fighterManager.renderList(); };
+      return;
+    }
+
     const ids = [];
     let step = 0;
     const renderStep = () => {
       const corner = step === 0 ? "красный угол" : "синий угол";
-      showModal("Добавление боя", '<span class="step">ШАГ ' + (step + 1) + ' ИЗ 3</span>' +
-        '<div class="field"><label for="fighterExisting">Выбрать бойца — ' + corner + '</label><select id="fighterExisting"><option value="">Создать новый профиль</option>' +
-        fighters.map(x => '<option value="' + esc(x.id) + '">' + esc(x.full_name) + '</option>').join("") +
-        '</select></div><p class="field-hint">Новый профиль будет сохранён в общей базе бойцов и станет доступен для следующих турниров.</p>' +
+      const available = fighters.filter(fighter => step === 0 || fighter.id !== ids[0]);
+      const options = available.map(fighter =>
+        '<option value="' + esc(fighter.id) + '">' + esc(fighter.full_name) +
+        (fighter.nickname ? ' — “' + esc(fighter.nickname) + '”' : '') + '</option>'
+      ).join("");
+      showModal("Состав поединка",
+        '<span class="step">БОЕЦ ' + (step + 1) + ' ИЗ 2</span>' +
+        '<p class="wizard-caption">Выбери готовый профиль для ' + corner + '. Данные берутся из общей базы бойцов.</p>' +
+        '<div class="field"><label for="fighterExisting">Боец — ' + corner + '</label><select id="fighterExisting" required><option value="" selected disabled>Выбрать из базы...</option>' + options + '</select></div>' +
+        '<div class="wizard-selected-count">' + fighters.length + ' профилей в базе</div>' +
         '<div class="form-actions"><button class="secondary-btn" id="cancelWizard">Отмена</button><button class="primary-btn" id="nextWizard">' +
-        (step === 0 ? "Продолжить" : "К параметрам боя") + '</button></div>');
+        (step === 0 ? "Выбрать второго бойца" : "Продолжить") + '</button></div>');
       document.getElementById("cancelWizard").onclick = closeModal;
-      document.getElementById("nextWizard").onclick = async () => {
-        const button = document.getElementById("nextWizard");
+      document.getElementById("nextWizard").onclick = () => {
         const selected = document.getElementById("fighterExisting").value;
-        if (!selected) {
-          closeModal();
-          fighterManager.create(async created => {
-            fighters.push(created);
-            ids[step] = created.id;
-            if (step === 0) { step = 1; say("Первый боец сохранён. Выбери второго."); renderStep(); }
-            else renderFightStep();
-          });
-          return;
-        }
-        if (step === 1 && ids[0] === selected) {
-          say("В поединке должны участвовать два разных бойца.");
-          return;
-        }
+        if (!selected) { say("Выбери бойца из списка."); return; }
+        if (step === 1 && ids[0] === selected) { say("Нужны два разных бойца."); return; }
         ids[step] = selected;
         if (step === 0) { step = 1; renderStep(); }
         else renderFightStep();
       };
     };
+
     const renderFightStep = () => {
-      showModal("Параметры поединка", '<span class="step">ШАГ 3 ИЗ 3</span>' +
+      const red = fighters.find(fighter => fighter.id === ids[0]);
+      const blue = fighters.find(fighter => fighter.id === ids[1]);
+      showModal("Параметры поединка",
+        '<span class="step">ПОСЛЕДНИЙ ШАГ</span>' +
+        '<div class="wizard-fighter-pair"><div><span>RED CORNER</span><strong>' + esc(red?.full_name || "") + '</strong></div><b>VS</b><div><span>BLUE CORNER</span><strong>' + esc(blue?.full_name || "") + '</strong></div></div>' +
         modalField("Порядок боя в карточке", "fightOrder", String(suggestedOrder), "number", "1 — главный бой, далее по порядку.") +
-        modalField("Весовая категория", "fightWeight", "", "text", "Например: Lightweight") +
+        modalField("Весовая категория", "fightWeight", red?.weight_class || blue?.weight_class || "", "text", "Можно изменить для конкретного поединка.") +
         '<div class="field"><label for="fightRounds">Количество раундов</label><select id="fightRounds"><option value="3">3 раунда</option><option value="5">5 раундов</option></select></div>' +
         '<div class="field"><label><input type="checkbox" id="fightMain" style="width:auto;margin-right:8px">Главный бой турнира</label></div>' +
-        '<div class="form-actions"><button class="secondary-btn" id="cancelWizard">Отмена</button><button class="primary-btn" id="saveFight">Создать бой</button></div>');
-      document.getElementById("cancelWizard").onclick = closeModal;
+        '<div class="form-actions"><button class="secondary-btn" id="cancelWizard">Назад</button><button class="primary-btn" id="saveFight">Добавить поединок</button></div>');
+      document.getElementById("cancelWizard").onclick = () => { step = 1; renderStep(); };
       document.getElementById("saveFight").onclick = async () => {
         const button = document.getElementById("saveFight");
-        button.disabled = true; button.textContent = "Создание…";
+        button.disabled = true; button.textContent = "Сохранение...";
         try {
           await api("/api/admin/fights", {method:"POST", body:{
             tournament_id:tournamentId, red_fighter_id:ids[0], blue_fighter_id:ids[1],
@@ -272,11 +274,11 @@ async function fighterWizard(tournamentId,suggestedOrder=1) {
             is_main_event:document.getElementById("fightMain").checked
           }});
           closeModal(); say("Поединок добавлен."); openEvent(tournamentId, true);
-        } catch (error) { say(error.message); button.disabled=false; button.textContent="Создать бой"; }
+        } catch (error) { say(error.message); button.disabled=false; button.textContent="Добавить поединок"; }
       };
     };
     renderStep();
-  } catch (error) { say(error.message); }
+  } catch (error) { say(error.message || "Не удалось загрузить базу бойцов."); }
 }
 function forecastForm(fight){
   showModal("Новый прогноз",'<form id="forecastForm">'+modalField("Заголовок","fcTitle")+modalField("Прогноз автора","fcPick")+modalField("Метод / исход","fcMethod","","text","Например: решение судей, KO/TKO или сабмишен")+'<div class="field-grid">'+modalField("Уверенность 1–10","fcConfidence","7","number")+modalField("Цена, ₽","fcPrice","0","number","0 — бесплатный материал")+'</div><div class="field"><label for="fcTeaser">Краткое описание</label><textarea id="fcTeaser" style="min-height:75px"></textarea></div><div class="field"><label for="fcAnalysis">Полный анализ</label><textarea id="fcAnalysis" placeholder="Стиль бойцов, сильные и слабые стороны, борьба, защита, темп, сценарии боя, риски и обоснование."></textarea></div><div class="field"><label for="fcStatus">Публикация</label><select id="fcStatus"><option value="draft">Черновик</option><option value="published">Опубликовать</option></select></div><div class="form-actions"><button type="button" class="secondary-btn" id="cancelFc">Отмена</button><button type="submit" class="primary-btn">Сохранить</button></div></form>');
@@ -296,7 +298,7 @@ function renderProfile(){
   document.getElementById("profileAdmin")?.addEventListener("click",()=>renderAdmin());
 }
 
-document.getElementById("homeButton").onclick=()=>{haptic();fighterManager.renderList();};
+document.getElementById("homeButton").onclick=()=>{haptic();renderEvents();};
 document.getElementById("adminButton").onclick=()=>{haptic();renderAdmin();};
 document.querySelectorAll(".nav").forEach(el=>el.onclick=()=>{haptic();if(el.dataset.page==="fighters")fighterManager.renderList();if(el.dataset.page==="events")renderEvents();if(el.dataset.page==="profile")renderProfile();});
 boot();
