@@ -230,7 +230,7 @@ function eventForm(event=null) {
     }catch(err){say(err.message);button.disabled=false;button.textContent=edit?"Сохранить":"Создать турнир";}
   };
 }
-async function fighterWizard(tournamentId,suggestedOrder=1) {
+async function fightWizard(tournamentId,suggestedOrder=1) {
   try {
     const fighters = await loadFighterDirectory();
     if (fighters.length < 2) {
