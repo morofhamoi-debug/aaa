@@ -133,9 +133,10 @@ async function openForecast(id) {
   try {
     const result = await api("/api/forecasts/" + id);
     if (result.locked) {
+      const price = Number(result.forecast.price_stars||0);
       showModal(result.forecast.title,
-        '<div class="forecast-buy-dialog"><div class="forecast-lock-icon">⌑</div><h3>Прогноз закрыт</h3><p>Полный анализ и имя победителя станут доступны после покупки.</p><div class="stars-price">'+Number(result.forecast.price_stars||0).toLocaleString("ru-RU")+' ⭐</div><button class="primary-btn" id="modalBuyForecast" '+(state.paymentsEnabled?'':'disabled')+'>'+(state.paymentsEnabled?'Купить прогноз':'Покупка временно отключена')+'</button><small class="field-hint">'+(state.paymentsEnabled?'Оплата проходит через Telegram Stars.':'Платежи не включены для этой версии приложения.')+'</small></div>');
-      document.getElementById("modalBuyForecast")?.addEventListener("click",()=>buyForecast(id));
+        '<div class="forecast-buy-dialog"><div class="forecast-lock-icon">⌑</div><h3>Прогноз закрыт</h3><p>Полный анализ и имя победителя станут доступны после покупки.</p><div class="stars-price">'+price.toLocaleString("ru-RU")+' ⭐</div><button class="primary-btn" id="modalBuyForecast" '+(state.paymentsEnabled?'':'disabled')+'>'+(state.paymentsEnabled?'Оплатить '+price.toLocaleString("ru-RU")+' ⭐':'Покупка временно отключена')+'</button><small class="field-hint">'+(state.paymentsEnabled?'После нажатия откроется окно оплаты самого Telegram.':'Платежи не включены для этой версии приложения.')+'</small><p class="field-hint">Покупка открывает цифровой аналитический материал. Это мнение автора, а не ставка или гарантия результата. Нажимая «Оплатить», вы подтверждаете покупку. Поддержка: /paysupport.</p></div>');
+      document.getElementById("modalBuyForecast")?.addEventListener("click",event=>buyForecast(id,event.currentTarget));
       return;
     }
     const f=result.forecast||{};
@@ -143,7 +144,7 @@ async function openForecast(id) {
     showModal(f.title,body);
   } catch(e) { say(e.message); }
 }
-async function buyForecast(id) {
+async function buyForecast(id, button=null) {
   if (!state.paymentsEnabled) {
     say("Покупка временно отключена. Полный текст остаётся защищённым.");
     return;
@@ -152,18 +153,15 @@ async function buyForecast(id) {
     say("Откройте ROUND внутри Telegram, чтобы оплатить прогноз.");
     return;
   }
-  showModal("Подтверждение покупки",
-    '<div class="forecast-buy-dialog"><div class="forecast-lock-icon">⭐</div><h3>Цифровой прогноз ROUND</h3><p>После подтверждённой оплаты вы получите постоянный доступ к полному аналитическому материалу в этом Telegram-аккаунте.</p><div class="terms-copy">Это редакционный спортивный анализ, а не ставка и не гарантия результата. По вопросам платежа используйте команду <b>/paysupport</b> в чате бота.</div><label class="terms-check"><input id="purchaseTerms" type="checkbox"><span>Я прочитал(а) и принимаю условия покупки цифрового материала.</span></label><button class="primary-btn" id="confirmForecastPurchase" disabled>Продолжить к оплате</button></div>');
-  const check=document.getElementById("purchaseTerms");
-  const button=document.getElementById("confirmForecastPurchase");
-  check?.addEventListener("change",()=>{button.disabled=!check.checked;});
-  button?.addEventListener("click",()=>createForecastInvoice(id,button));
+  await createForecastInvoice(id, button);
 }
-async function createForecastInvoice(id,button) {
-  button.disabled=true;button.textContent="Создаём счёт…";
+async function createForecastInvoice(id, button=null) {
+  const originalLabel = button?.textContent || "Оплатить";
+  if (button) { button.disabled=true; button.textContent="Создаём счёт…"; }
   try {
     const invoice = await api("/api/forecasts/"+id+"/invoice",{method:"POST",body:{terms_accepted:true}});
     if (invoice.purchased) { closeModal(); await openForecast(id); await renderAccess(false); return; }
+    if (!invoice.invoice_url) throw new Error("Telegram не вернул ссылку на счёт. Попробуйте ещё раз.");
     closeModal();
     tg.openInvoice(invoice.invoice_url, async status => {
       if (status === "paid") {
@@ -189,7 +187,10 @@ async function createForecastInvoice(id,button) {
         say("Платёж обрабатывается. Доступ откроется после подтверждения Telegram.");
       }
     });
-  } catch(e) { say(e.message); button.disabled=false; button.textContent="Продолжить к оплате"; }
+  } catch(e) {
+    say(e.message);
+    if (button?.isConnected) { button.disabled=false; button.textContent=originalLabel; }
+  }
 }
 async function renderFight(f,admin=false) {
   state.page="fight";
@@ -223,7 +224,7 @@ async function renderFight(f,admin=false) {
     }
     await openForecast(button.dataset.id);
   }));
-  document.querySelectorAll(".forecast-buy").forEach(button=>button.addEventListener("click",()=>buyForecast(button.dataset.id)));
+  document.querySelectorAll(".forecast-buy").forEach(button=>button.addEventListener("click",()=>buyForecast(button.dataset.id,button)));
 }
 function modalField(label,id,value="",type="text",hint="") {
   return '<div class="field"><label for="'+id+'">'+esc(label)+'</label><input id="'+id+'" type="'+type+'" value="'+esc(value)+'">'+(hint?'<small class="field-hint">'+esc(hint)+'</small>':"")+'</div>';
