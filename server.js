@@ -509,7 +509,9 @@ app.post("/api/telegram/webhook", asyncRoute(async (req, res) => {
         ...(reason ? { error_message: reason } : {})
       });
     } catch (error) {
-      if (checkoutClaimed) {
+      // A transport failure can happen after Telegram accepted the query.
+      // Keep the lock in that case; it expires automatically with the invoice.
+      if (checkoutClaimed && error instanceof HttpError) {
         try {
           await dbPatch("ufc_forecast_purchases", { id: "eq." + purchase.id, status: "eq.checkout" }, {
             status: "pending", updated_at: new Date().toISOString()
