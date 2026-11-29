@@ -66,7 +66,7 @@ New tables:
 
 Existing `market_*` NFT tables and rows were not modified.
 
-The UFC tables have RLS enabled, no direct privileges for `anon` or `authenticated`, and server-side access for the Supabase service role. The secret service-role key belongs only in Render environment variables. Never put it in `public/`, commit it to GitHub, or send it in chat.
+The UFC tables have RLS enabled, no direct privileges for `anon` or `authenticated`, and server-side access for the Supabase service role. The Supabase `sb_secret_...` key is preferred; the legacy `service_role` JWT is also supported. Put either one only in Render environment variables. Never put it in `public/`, commit it to GitHub, or send it in chat. The server sends new `sb_secret_...` keys in the `apikey` header only, while retaining the legacy JWT header for older keys.
 
 The full database setup SQL is in `supabase/setup.sql`. The app creates the public-read Storage bucket `ufc-media` on the first successful admin image upload. Uploads themselves are accepted only from the verified owner session.
 
@@ -87,7 +87,7 @@ The repository includes `render.yaml` with these settings. Add the following env
 | Variable | Value |
 |---|---|
 | `SUPABASE_URL` | `https://jdcypiuvykyfqfyllsji.supabase.co` |
-| `SUPABASE_SERVICE_ROLE_KEY` | The server-side service-role/secret key copied from Supabase Settings → API Keys. Do not use the publishable or anon key. |
+| `SUPABASE_SERVICE_ROLE_KEY` | The new server-side Secret key (`sb_secret_...`) or legacy `service_role` JWT from Supabase Settings → API Keys. Do not use the publishable or anon key. |
 | `TELEGRAM_BOT_TOKEN` | The bot token from BotFather. Add it directly to Render, not to this repository or chat. |
 | `TELEGRAM_BOT_USERNAME` | Bot username without `@` |
 | `ADMIN_TELEGRAM_IDS` | `7800810111` |

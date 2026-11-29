@@ -4,6 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = path.dirname(fileURLToPath(import.meta.url));
+try { process.loadEnvFile(path.join(root, ".env")); } catch (error) { if (error.code !== "ENOENT") throw error; }
 const app = express();
 const PORT = Number(process.env.PORT || 10000);
 const SUPABASE_URL = (process.env.SUPABASE_URL || "https://jdcypiuvykyfqfyllsji.supabase.co").replace(/\/$/, "");
@@ -37,10 +38,14 @@ async function supa(resource, options = {}) {
   requireDb();
   const headers = {
     apikey: SUPABASE_KEY,
-    Authorization: "Bearer " + SUPABASE_KEY,
     Accept: "application/json",
     ...(options.headers || {})
   };
+  // New Supabase sb_secret_* keys are API keys, not JWTs: send them only in apikey.
+  // Legacy service_role keys are JWTs and remain valid in both headers.
+  if (!SUPABASE_KEY.startsWith("sb_secret_")) {
+    headers.Authorization = "Bearer " + SUPABASE_KEY;
+  }
   if (options.body !== undefined && !Buffer.isBuffer(options.body)) headers["Content-Type"] = "application/json";
   const response = await fetch(SUPABASE_URL + resource, {
     method: options.method || "GET",
@@ -180,7 +185,8 @@ async function tournamentDetail(id, allowDraft = false) {
   return { ...event, fights: Array.isArray(fights) ? fights : [] };
 }
 async function ensureBucket() {
-  const headers = { apikey: SUPABASE_KEY, Authorization: "Bearer " + SUPABASE_KEY };
+  const headers = { apikey: SUPABASE_KEY };
+  if (!SUPABASE_KEY.startsWith("sb_secret_")) headers.Authorization = "Bearer " + SUPABASE_KEY;
   const existing = await fetch(SUPABASE_URL + "/storage/v1/bucket/ufc-media", { headers });
   if (existing.ok) return;
   if (existing.status !== 404) throw new HttpError(502, "Не удалось проверить Supabase Storage.");
@@ -338,7 +344,13 @@ app.post("/api/admin/upload", requireAdmin, asyncRoute(async (req, res) => {
   const encoded = file.split("/").map(encodeURIComponent).join("/");
   const uploaded = await fetch(SUPABASE_URL + "/storage/v1/object/ufc-media/" + encoded, {
     method: "POST",
-    headers: { apikey: SUPABASE_KEY, Authorization: "Bearer " + SUPABASE_KEY, "Content-Type": mime, "x-upsert": "false", "Cache-Control": "max-age=31536000" },
+    headers: {
+      apikey: SUPABASE_KEY,
+      ...(SUPABASE_KEY.startsWith("sb_secret_") ? {} : { Authorization: "Bearer " + SUPABASE_KEY }),
+      "Content-Type": mime,
+      "x-upsert": "false",
+      "Cache-Control": "max-age=31536000"
+    },
     body: data
   });
   if (!uploaded.ok) throw new HttpError(502, "Supabase Storage не принял изображение.");
