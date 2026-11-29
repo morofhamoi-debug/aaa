@@ -435,15 +435,17 @@ app.post("/api/forecasts/:id/invoice", requireTelegram, asyncRoute(async (req, r
   }, "resolution=merge-duplicates,return=representation");
   const existing = await dbOne("ufc_forecast_purchases", {
     select: "*", forecast_id: "eq." + forecast.id,
-    buyer_telegram_id: "eq." + req.telegramUser.id, status: "in.(pending,paid)"
+    buyer_telegram_id: "eq." + req.telegramUser.id, status: "in.(pending,checkout,paid)"
   });
   if (existing?.status === "paid") return res.json({ purchased: true });
   if (req.body?.terms_accepted !== true) throw new HttpError(400, "Перед покупкой подтвердите согласие с условиями цифрового доступа.");
   let purchase = existing;
   const termsAcceptedAt = new Date().toISOString();
   if (purchase && new Date(purchase.expires_at).getTime() <= Date.now()) {
-    await dbPatch("ufc_forecast_purchases", { id: "eq." + purchase.id, status: "eq.pending" }, { status: "expired", updated_at: new Date().toISOString() });
+    await dbPatch("ufc_forecast_purchases", { id: "eq." + purchase.id, status: "in.(pending,checkout)" }, { status: "expired", updated_at: new Date().toISOString() });
     purchase = null;
+  } else if (purchase?.status === "checkout") {
+    throw new HttpError(409, "Этот счёт уже проходит проверку оплаты. Подождите подтверждения или повторите попытку через 30 минут.");
   }
   if (!purchase) {
     purchase = await dbInsert("ufc_forecast_purchases", {
@@ -486,17 +488,36 @@ app.post("/api/telegram/webhook", asyncRoute(async (req, res) => {
     const payload = String(query.invoice_payload || "");
     const purchase = await dbOne("ufc_forecast_purchases", { select: "*", invoice_payload: "eq." + payload });
     let reason = "";
-    if (!purchase || purchase.status !== "pending" || new Date(purchase.expires_at).getTime() <= Date.now()) reason = "Счёт устарел. Создайте новый.";
+    if (!purchase || purchase.status !== "pending" || new Date(purchase.expires_at).getTime() <= Date.now()) reason = "Счёт устарел или уже используется. Создайте новый.";
     else if (String(query.from?.id) !== String(purchase.buyer_telegram_id)) reason = "Этот счёт создан для другого пользователя.";
     else if (query.currency !== "XTR" || Number(query.total_amount) !== Number(purchase.stars_amount)) reason = "Сумма или валюта счёта не совпадает.";
     else {
       const current = purchase.forecast_id ? await dbOne("ufc_forecasts", { select: "id,status,price_stars", id: "eq." + purchase.forecast_id }) : null;
       if (!current || current.status !== "published" || Number(current.price_stars) !== Number(purchase.stars_amount)) reason = "Прогноз больше недоступен по этой цене.";
     }
-    await telegramApi("answerPreCheckoutQuery", {
-      pre_checkout_query_id: query.id, ok: !reason,
-      ...(reason ? { error_message: reason } : {})
-    });
+    let checkoutClaimed = false;
+    if (!reason && purchase) {
+      const claimed = await dbPatch("ufc_forecast_purchases", {
+        id: "eq." + purchase.id, status: "eq.pending"
+      }, { status: "checkout", updated_at: new Date().toISOString() });
+      checkoutClaimed = Boolean(claimed);
+      if (!checkoutClaimed) reason = "Этот счёт уже используется. Создайте новый.";
+    }
+    try {
+      await telegramApi("answerPreCheckoutQuery", {
+        pre_checkout_query_id: query.id, ok: !reason,
+        ...(reason ? { error_message: reason } : {})
+      });
+    } catch (error) {
+      if (checkoutClaimed) {
+        try {
+          await dbPatch("ufc_forecast_purchases", { id: "eq." + purchase.id, status: "eq.checkout" }, {
+            status: "pending", updated_at: new Date().toISOString()
+          });
+        } catch {}
+      }
+      throw error;
+    }
     return res.json({ ok: true });
   }
 
@@ -514,9 +535,9 @@ app.post("/api/telegram/webhook", asyncRoute(async (req, res) => {
       if (purchase.telegram_payment_charge_id !== payment.telegram_payment_charge_id) throw new HttpError(409, "Конфликт повторного платежа.");
       return res.json({ ok: true, duplicate: true });
     }
-    if (purchase.status !== "pending") throw new HttpError(409, "Счёт уже закрыт и не может быть оплачен.");
+    if (purchase.status !== "checkout") throw new HttpError(409, "Telegram не подтвердил начало оплаты для этого счёта.");
     const updated = await dbPatch("ufc_forecast_purchases", {
-      id: "eq." + purchase.id, status: "eq.pending"
+      id: "eq." + purchase.id, status: "eq.checkout"
     }, {
       status: "paid", telegram_payment_charge_id: payment.telegram_payment_charge_id,
       provider_payment_charge_id: payment.provider_payment_charge_id || null,
