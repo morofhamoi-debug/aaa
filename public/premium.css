@@ -240,3 +240,37 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 .fighter-library-minimal .empty{min-height:145px;display:grid;place-items:center;align-content:center;padding:24px}
 .fighter-library-minimal .empty h3{margin:0;font-size:15px}
 .fighter-search-skeleton{height:46px;margin-bottom:14px;border-radius:11px}
+
+
+/* ROUND forecast access and Telegram Stars */
+.forecast-locked{overflow:hidden;border-color:#3a3030}
+.forecast-blur-wrap{position:relative;min-height:220px;margin:14px 0;border:1px solid #342a2a;border-radius:14px;overflow:hidden;background:linear-gradient(145deg,#191415,#101010)}
+.forecast-blur-content{display:grid;gap:12px;padding:22px;filter:blur(7px);opacity:.48;user-select:none;pointer-events:none}
+.forecast-blur-content span{font-size:9px;letter-spacing:1.6px;color:#d4a0a0;font-weight:800}
+.forecast-blur-content strong{font-size:16px;letter-spacing:3px;color:#f0d9d9}
+.forecast-blur-content p{font-size:11px;color:#b9a8a8}
+.forecast-lock-layer{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:9px;padding:18px;text-align:center;background:linear-gradient(180deg,#100d0dcc,#100d0df2)}
+.forecast-lock-mark{width:38px;height:38px;display:grid;place-items:center;border:1px solid #704044;border-radius:50%;color:#ff858d;font-size:23px}
+.forecast-lock-layer>strong{font-size:16px}
+.forecast-lock-layer>span{font-size:11px;color:#aaa}
+.stars-price{font-size:22px;font-weight:900;letter-spacing:-.4px;color:#ffd46b}
+.forecast-lock-layer .primary-btn{min-width:min(100%,240px);margin-top:3px}
+.forecast-locked .forecast-foot{border-top:1px solid var(--line);padding-top:12px}
+.forecast-owned{border:1.5px solid #24b86b!important;box-shadow:0 0 0 1px #24b86b22,inset 0 0 24px #18a85b0b!important}
+.forecast-owned .winner-label{margin:12px 0 5px;color:#49d58a;font-size:9px;letter-spacing:1.5px;font-weight:900}
+.winner-highlight{display:inline-flex;align-items:center;max-width:100%;margin:2px 0 10px;padding:9px 13px;border:1px solid #24b86b;border-radius:9px;background:#10251b;color:#65e69b;font-size:17px;font-weight:900;overflow-wrap:anywhere}
+.forecast-analysis{margin-top:14px;padding-top:14px;border-top:1px solid var(--line);white-space:pre-wrap;font-size:13px;line-height:1.7;color:#e5e5e5;overflow-wrap:anywhere}
+.purchase-confirmation{margin-top:16px;color:#58d995;font-size:11px;font-weight:800}
+.forecast-buy-dialog{display:flex;align-items:center;flex-direction:column;gap:12px;padding:18px 4px 10px;text-align:center}
+.forecast-lock-icon{width:54px;height:54px;display:grid;place-items:center;border:1px solid #704044;border-radius:50%;color:#ff858d;font-size:30px}
+.forecast-buy-dialog h3{margin:0;font-size:18px}
+.forecast-buy-dialog p{max-width:280px;color:#aaa;font-size:12px;line-height:1.5}
+.forecast-buy-dialog .primary-btn{width:100%;max-width:320px}
+.fight-admin-actions{display:flex;justify-content:flex-end;padding:0 12px 12px}
+.fight-admin-actions button{font-size:10px;padding:8px 11px}
+.forecast-owned .forecast-pick{color:#d5e9dc}
+@media(max-width:680px){
+  .bottom-nav{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .nav{font-size:9px;gap:4px;padding-inline:3px}
+  .forecast-lock-layer .primary-btn{font-size:11px;padding:12px}
+}
