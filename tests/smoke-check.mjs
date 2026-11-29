@@ -150,3 +150,31 @@ test("admin add-fight button calls the declared fight wizard", async () => {
     "the Add fight button must call the declared fightWizard"
   );
 });
+
+
+test("ROUND forecast checkout and access UI use fighter selection and Telegram Stars", async () => {
+  const appSource = await readFile(new URL("../public/app.js", import.meta.url), "utf8");
+  const indexSource = await readFile(new URL("../public/index.html", import.meta.url), "utf8");
+  assert.ok(appSource.includes('id="fcWinner"'), "forecast winner must be selected from a fight's two fighters");
+  assert.ok(appSource.includes("winner_fighter_id:document.getElementById(\"fcWinner\").value"), "the selected fighter ID must be submitted");
+  assert.ok(appSource.includes('modalField("Цена, ⭐","fcPriceStars"'), "forecast price must be in Telegram Stars");
+  assert.ok(appSource.includes("forecast-blur-wrap"), "unbought forecasts must be visually obscured");
+  assert.ok(appSource.includes("forecast-owned"), "purchased forecasts must have an owned state");
+  assert.ok(appSource.includes('api("/api/my-forecasts")'), "buyers must be able to restore purchases");
+  assert.ok(indexSource.includes('data-page="access"'), "My forecasts must have a navigation entry");
+});
+
+test("ROUND server validates Telegram Stars payments and protects forecast text", async () => {
+  const serverSource = await readFile(new URL("../server.js", import.meta.url), "utf8");
+  assert.ok(serverSource.includes('currency: "XTR"'), "invoice currency must be Telegram Stars");
+  assert.ok(serverSource.includes('update.pre_checkout_query'), "pre-checkout must be validated");
+  assert.ok(serverSource.includes('update.message?.successful_payment'), "access must only follow a successful payment");
+  assert.ok(serverSource.includes('telegram_payment_charge_id'), "Telegram charge IDs must be recorded idempotently");
+  assert.ok(serverSource.includes('app.get("/api/my-forecasts"'), "paid entitlements must be recoverable");
+  assert.ok(serverSource.includes('app.post("/api/telegram/webhook"'), "the payment webhook must exist");
+  assert.ok(serverSource.includes('const publicForecastCols = "id,title,price_stars,teaser,status,result_status,published_at"'), "public fight lists must not include winner or full analysis");
+  assert.ok(serverSource.includes('app.delete("/api/admin/tournaments/:id"'), "tournaments must be deletable");
+  assert.ok(serverSource.includes('app.delete("/api/admin/fights/:id"'), "fights must be deletable");
+  assert.ok(serverSource.includes('app.delete("/api/admin/forecasts/:id"'), "forecasts must be deletable or safely archived");
+  assert.ok(serverSource.includes("if (Array.isArray(purchases) && purchases.length)"), "paid content must be archived, not destroyed");
+});
