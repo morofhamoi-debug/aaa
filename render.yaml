@@ -17,6 +17,8 @@ services:
         sync: false
       - key: TELEGRAM_BOT_USERNAME
         sync: false
+      - key: REQUIRED_TELEGRAM_CHANNEL
+        value: "@khamoi"
       - key: ADMIN_TELEGRAM_IDS
         value: "7800810111"
       - key: PAYMENTS_ENABLED
