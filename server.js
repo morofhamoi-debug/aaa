@@ -12,6 +12,10 @@ const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABA
 const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || "";
 const ADMIN_IDS = new Set((process.env.ADMIN_TELEGRAM_IDS || "7800810111").split(",").map(x => x.trim()).filter(Boolean));
 const BOT_USERNAME = (process.env.TELEGRAM_BOT_USERNAME || "").replace(/^@/, "");
+const REQUIRED_TELEGRAM_CHANNEL = (process.env.REQUIRED_TELEGRAM_CHANNEL || "@khamoi").trim() || "@khamoi";
+const SUBSCRIPTION_CHANNEL_URL = "https://t.me/khamoi";
+const SUBSCRIPTION_CACHE_TTL_MS = 10_000;
+const subscriptionCache = new Map();
 // Live payments stay disabled by default. Enable only after an eligible adult/legal entity
 // has accepted responsibility for sales, refunds, support and local-law compliance.
 const PAYMENTS_ENABLED = process.env.PAYMENTS_ENABLED === "true";
@@ -20,7 +24,7 @@ const FORECAST_TERMS_VERSION = "2026-11-30";
 let PAYMENT_WEBHOOK_READY = false;
 
 class HttpError extends Error {
-  constructor(status, message) { super(message); this.status = status; }
+  constructor(status, message, code = null) { super(message); this.status = status; this.code = code; }
 }
 const asyncRoute = fn => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 
@@ -167,6 +171,33 @@ function verifyTelegramInitData(initData, token = BOT_TOKEN, options = {}) {
 function getTelegramUser(req) {
   const raw = req.get("x-telegram-init-data") || req.body?.initData || "";
   return verifyTelegramInitData(raw);
+}
+function isTelegramChannelMember(member) {
+  if (!member || typeof member !== "object") return false;
+  if (["creator", "administrator", "member"].includes(member.status)) return true;
+  return member.status === "restricted" && member.is_member === true;
+}
+async function getChannelSubscription(userId, { force = false } = {}) {
+  const key = String(userId);
+  const cached = subscriptionCache.get(key);
+  if (!force && cached && Date.now() - cached.checkedAt < SUBSCRIPTION_CACHE_TTL_MS) return cached.result;
+  const member = await telegramApi("getChatMember", {
+    chat_id: REQUIRED_TELEGRAM_CHANNEL,
+    user_id: Number(key)
+  });
+  const result = { subscribed: isTelegramChannelMember(member), status: String(member?.status || "unknown") };
+  subscriptionCache.set(key, { checkedAt: Date.now(), result });
+  if (subscriptionCache.size > 5000) {
+    const cutoff = Date.now() - SUBSCRIPTION_CACHE_TTL_MS;
+    for (const [id, entry] of subscriptionCache) if (entry.checkedAt < cutoff) subscriptionCache.delete(id);
+  }
+  return result;
+}
+function subscriptionCheckError() {
+  return new HttpError(503,
+    "Не удалось проверить подписку. Убедитесь, что бот ROUND добавлен администратором канала @khamoi.",
+    "SUBSCRIPTION_CHECK_UNAVAILABLE"
+  );
 }
 const requireTelegram = asyncRoute(async (req, res, next) => {
   req.telegramUser = getTelegramUser(req);
@@ -336,6 +367,44 @@ app.post("/api/auth/telegram", asyncRoute(async (req, res) => {
     last_name: user.last_name, photo_url: user.photo_url, last_seen_at: new Date().toISOString()
   }, "resolution=merge-duplicates,return=representation");
   res.json({ user: { telegram_id: user.id, username: user.username, first_name: user.first_name, last_name: user.last_name, photo_url: user.photo_url }, isAdmin: ADMIN_IDS.has(user.id) });
+}));
+
+// Signed status endpoint is intentionally available before the global API gate.
+app.get("/api/subscription/status", asyncRoute(async (req, res) => {
+  const user = getTelegramUser(req);
+  let membership;
+  try {
+    membership = await getChannelSubscription(user.id, { force: true });
+  } catch (error) {
+    console.error("ROUND channel subscription check failed:", error.message);
+    throw subscriptionCheckError();
+  }
+  res.json({
+    required: true,
+    channel: REQUIRED_TELEGRAM_CHANNEL,
+    channelUrl: SUBSCRIPTION_CHANNEL_URL,
+    subscribed: membership.subscribed,
+    status: membership.status
+  });
+}));
+
+// Enforce subscription for every Mini App data/action endpoint on the server.
+app.use("/api", asyncRoute(async (req, res, next) => {
+  const requestPath = req.originalUrl.split("?")[0];
+  if (req.method === "POST" && requestPath === "/api/telegram/webhook") return next();
+  const user = getTelegramUser(req);
+  let membership;
+  try {
+    membership = await getChannelSubscription(user.id);
+  } catch (error) {
+    console.error("ROUND API subscription gate failed:", error.message);
+    throw subscriptionCheckError();
+  }
+  if (!membership.subscribed) {
+    throw new HttpError(403, "Для доступа к ROUND подпишитесь на канал @khamoi.", "SUBSCRIPTION_REQUIRED");
+  }
+  req.telegramUser = user;
+  next();
 }));
 
 app.get("/api/tournaments", asyncRoute(async (req, res) => {
@@ -931,7 +1000,7 @@ app.use((error, req, res, next) => {
   const status = Number(error.status) || 500;
   if (status >= 500) console.error("ROUND API error:", error);
   const message = status >= 500 && !(error instanceof HttpError) ? "Ошибка сервера. Проверьте настройки Render и Supabase." : error.message;
-  res.status(status).json({ error: message || "Ошибка запроса." });
+  res.status(status).json({ error: message || "Ошибка запроса.", ...(error.code ? { code: error.code } : {}) });
 });
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
@@ -940,4 +1009,4 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
     void configureTelegramWebhook();
   });
 }
-export { app, verifyTelegramInitData, parseFighterCharacteristics, normalizeFighterPayload, slugify };
+export { app, verifyTelegramInitData, parseFighterCharacteristics, normalizeFighterPayload, slugify, isTelegramChannelMember };
