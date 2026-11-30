@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { verifyTelegramInitData, parseFighterCharacteristics, normalizeFighterPayload, slugify } from "../server.js";
+import { verifyTelegramInitData, parseFighterCharacteristics, normalizeFighterPayload, slugify, isTelegramChannelMember } from "../server.js";
 
 function signedInitData(botToken, user, timestamp = Math.floor(Date.now() / 1000)) {
   const params = new URLSearchParams();
@@ -208,4 +208,26 @@ test("ROUND fighter matchup hides red and blue corner labels", async () => {
   const appSource = await readFile(new URL("../public/app.js", import.meta.url), "utf8");
   assert.ok(!/красный угол|синий угол/i.test(appSource), "corner labels must not appear in the interface");
   assert.ok(appSource.includes('const fighterStep = step === 0 ? "первого" : "второго";'), "fighter selection must still distinguish the two participants");
+});
+
+test("required Telegram channel membership accepts only active members and admins", () => {
+  assert.equal(isTelegramChannelMember({ status: "creator" }), true);
+  assert.equal(isTelegramChannelMember({ status: "administrator" }), true);
+  assert.equal(isTelegramChannelMember({ status: "member" }), true);
+  assert.equal(isTelegramChannelMember({ status: "restricted", is_member: true }), true);
+  assert.equal(isTelegramChannelMember({ status: "restricted", is_member: false }), false);
+  assert.equal(isTelegramChannelMember({ status: "left" }), false);
+  assert.equal(isTelegramChannelMember({ status: "kicked" }), false);
+  assert.equal(isTelegramChannelMember(null), false);
+});
+
+test("ROUND channel subscription is checked before all data API routes", async () => {
+  const serverSource = await readFile(new URL("../server.js", import.meta.url), "utf8");
+  const frontendSource = await readFile(new URL("../public/app.js", import.meta.url), "utf8");
+  assert.ok(serverSource.includes('app.get("/api/subscription/status"'), "the Mini App must have a signed subscription-status endpoint");
+  assert.ok(serverSource.includes('app.use("/api", asyncRoute(async (req, res, next) => {'), "all data routes must pass the server-side subscription gate");
+  assert.ok(serverSource.includes('telegramApi("getChatMember"'), "membership must be verified with Telegram Bot API");
+  assert.ok(serverSource.includes('"SUBSCRIPTION_REQUIRED"'), "unsubscribed API calls must be denied");
+  assert.ok(frontendSource.includes('renderSubscriptionGate()'), "the Mini App must show the subscription page before the main app");
+  assert.ok(frontendSource.includes('api("/api/subscription/status")'), "the subscribe screen must support a live re-check");
 });
