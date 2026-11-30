@@ -2,7 +2,7 @@ import { createFighterManager } from "./fighters.js";
 
 const tg = window.Telegram?.WebApp || null;
 const initData = tg?.initData || "";
-const state = { user:null, isAdmin:false, page:"events", tournament:null, fight:null, returnAdmin:false, paymentsEnabled:false, myForecasts:[], subscribed:false };
+const state = { user:null, isAdmin:false, page:"events", tournament:null, fight:null, returnAdmin:false, paymentsEnabled:false, myForecasts:[] };
 const main = document.getElementById("mainView");
 const modalRoot = document.getElementById("modalRoot");
 const toast = document.getElementById("toast");
@@ -64,78 +64,20 @@ function closeModal(){modalRoot.innerHTML="";}
 function inputField(label,id,value="",type="text",hint="") {
   return '<div class="field"><label for="'+id+'">'+esc(label)+'</label><input id="'+id+'" type="'+type+'" value="'+esc(value)+'">'+(hint?'<small class="field-hint">'+esc(hint)+'</small>':"")+'</div>';
 }
-function showMainNavigation() {
-  document.querySelector(".bottom-nav")?.classList.remove("subscription-hidden");
-  main.classList.remove("subscription-screen");
-}
-function renderTelegramRequired() {
-  document.querySelector(".bottom-nav")?.classList.add("subscription-hidden");
-  main.classList.add("subscription-screen");
-  main.innerHTML = '<section class="subscription-gate"><div class="subscription-gate-card"><div class="subscription-brand">ROUND<span>UFC ANALYTICS</span></div><div class="subscription-gate-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></svg></div><p class="subscription-eyebrow">ДОСТУП К ПЛАТФОРМЕ</p><h1>Откройте ROUND через Telegram</h1><p class="subscription-description">Для проверки подписки и входа в приложение откройте Mini App из нашего Telegram-бота.</p></div></section>';
-}
-function renderSubscriptionGate(message = "") {
-  document.querySelector(".bottom-nav")?.classList.add("subscription-hidden");
-  main.classList.add("subscription-screen");
-  main.innerHTML = '<section class="subscription-gate"><div class="subscription-gate-card"><div class="subscription-brand">ROUND<span>UFC ANALYTICS</span></div><div class="subscription-gate-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></svg></div><p class="subscription-eyebrow">ДОСТУП К ПЛАТФОРМЕ</p><h1>Вы не подписаны</h1><p class="subscription-description">Чтобы пользоваться ROUND, подпишитесь на наш Telegram-канал.</p><div class="subscription-channel"><span class="subscription-channel-mark">●</span><span><strong>@khamoi</strong><small>Официальный канал</small></span></div><button class="subscription-primary" id="subscriptionOpenChannel" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>Подписаться на канал</button><button class="subscription-secondary" id="subscriptionCheck" type="button">Я подписался — проверить</button><p class="subscription-feedback" id="subscriptionFeedback" role="status" aria-live="polite">'+(message?esc(message):'После подписки вернитесь сюда и нажмите «Проверить».')+'</p><p class="subscription-footnote">Доступ откроется сразу после подтверждения подписки.</p></div></section>';
-  document.getElementById("subscriptionOpenChannel")?.addEventListener("click", () => {
-    haptic();
-    if (tg?.openTelegramLink) tg.openTelegramLink("https://t.me/khamoi");
-    else window.open("https://t.me/khamoi", "_blank", "noopener");
-  });
-  document.getElementById("subscriptionCheck")?.addEventListener("click", async event => {
-    haptic();
-    const button = event.currentTarget;
-    const feedback = document.getElementById("subscriptionFeedback");
-    button.disabled = true;
-    button.textContent = "Проверяем подписку…";
-    if (feedback) feedback.textContent = "Обращаемся к Telegram для проверки статуса.";
-    try {
-      const result = await api("/api/subscription/status");
-      state.subscribed = Boolean(result.subscribed);
-      if (state.subscribed) {
-        if (feedback) feedback.textContent = "Подписка подтверждена. Открываем ROUND…";
-        await enterApp();
-      } else if (feedback) {
-        feedback.textContent = "Подписка пока не найдена. Подпишитесь на @khamoi и попробуйте ещё раз.";
-      }
-    } catch (error) {
-      if (feedback) feedback.textContent = error.message || "Не удалось проверить подписку. Попробуйте ещё раз.";
-    } finally {
-      if (button.isConnected) {
-        button.disabled = false;
-        button.textContent = "Я подписался — проверить";
-      }
-    }
-  });
-}
-async function enterApp() {
-  const result = await api("/api/auth/telegram",{method:"POST",body:{initData}});
-  state.user=result.user;
-  state.isAdmin=Boolean(result.isAdmin);
-  state.subscribed=true;
-  showMainNavigation();
-  document.getElementById("telegramNotice")?.classList.add("hidden");
-  await renderEvents();
-}
 async function boot() {
-  document.querySelector(".bottom-nav")?.classList.add("subscription-hidden");
-  if (!initData) {
-    renderTelegramRequired();
-    return;
-  }
   try {
     const config=await api("/api/config");
     state.paymentsEnabled=Boolean(config.paymentsEnabled);
-    const subscription=await api("/api/subscription/status");
-    state.subscribed=Boolean(subscription.subscribed);
-    if (!state.subscribed) {
-      renderSubscriptionGate();
-      return;
-    }
-    await enterApp();
-  } catch (error) {
-    renderSubscriptionGate(error.message || "Не удалось проверить подписку.");
+  } catch {}
+  if (initData) {
+    try {
+      const result = await api("/api/auth/telegram",{method:"POST",body:{initData}});
+      state.user=result.user;state.isAdmin=Boolean(result.isAdmin);
+    } catch (e) { say(e.message); }
+  } else {
+    document.getElementById("telegramNotice").classList.remove("hidden");
   }
+  await renderEvents();
 }
 async function renderEvents() {
   state.page="events";setNav("events");
