@@ -354,23 +354,64 @@ async function fightWizard(tournamentId,suggestedOrder=1) {
     const renderStep = () => {
       const fighterStep = step === 0 ? "первого" : "второго";
       const available = fighters.filter(fighter => step === 0 || fighter.id !== ids[0]);
-      const options = available.map(fighter =>
-        '<option value="' + esc(fighter.id) + '">' + esc(fighter.full_name) +
-        (fighter.nickname ? ' — “' + esc(fighter.nickname) + '”' : '') + '</option>'
-      ).join("");
+      let selectedId = ids[step] || "";
       showModal("Состав поединка",
         '<span class="step">БОЕЦ ' + (step + 1) + ' ИЗ 2</span>' +
-        '<p class="wizard-caption">Выбери готовый профиль для ' + fighterStep + ' бойца. Данные берутся из общей базы бойцов.</p>' +
-        '<div class="field"><label for="fighterExisting">Боец</label><select id="fighterExisting" required><option value="" selected disabled>Выбрать из базы...</option>' + options + '</select></div>' +
-        '<div class="wizard-selected-count">' + fighters.length + ' профилей в базе</div>' +
+        '<p class="wizard-caption">Выбери готовый профиль для ' + fighterStep + ' бойца. Начни вводить имя или прозвище — список сразу отфильтруется.</p>' +
+        '<div class="field"><label for="fighterSearch">Поиск бойца</label><input id="fighterSearch" type="search" autocomplete="off" placeholder="Например, Хамзат Чимаев"></div>' +
+        '<div class="fighter-search-results" id="fighterSearchResults" role="listbox" aria-label="Результаты поиска бойцов"></div>' +
+        '<div class="wizard-selected-count">' + fighters.length + ' профилей в базе · <span id="fighterSelected" class="fighter-selected">Боец не выбран</span></div>' +
         '<div class="form-actions"><button class="secondary-btn" id="cancelWizard">Отмена</button><button class="primary-btn" id="nextWizard">' +
         (step === 0 ? "Выбрать второго бойца" : "Продолжить") + '</button></div>');
+      const search = document.getElementById("fighterSearch");
+      const results = document.getElementById("fighterSearchResults");
+      const selectedLabel = document.getElementById("fighterSelected");
+
+      const renderResults = (query = "") => {
+        const normalized = query.trim().toLocaleLowerCase();
+        const matches = available.filter(fighter =>
+          [fighter.full_name, fighter.nickname, fighter.weight_class, fighter.organization]
+            .some(value => String(value || "").toLocaleLowerCase().includes(normalized))
+        );
+        const visible = matches.slice(0, 30);
+        results.innerHTML = visible.length
+          ? visible.map(fighter => {
+              const details = [fighter.nickname ? "“" + fighter.nickname + "”" : "", fighter.weight_class || ""].filter(Boolean).join(" · ");
+              return '<button type="button" class="fighter-search-option' + (fighter.id === selectedId ? ' selected' : '') + '" data-fighter-id="' + esc(fighter.id) + '" role="option" aria-selected="' + (fighter.id === selectedId) + '">' +
+                '<span class="fighter-search-option-main"><strong>' + esc(fighter.full_name) + '</strong>' +
+                (details ? '<small>' + esc(details) + '</small>' : '') + '</span>' +
+                '<span class="fighter-search-check">' + (fighter.id === selectedId ? '✓' : '+') + '</span></button>';
+            }).join("")
+          : '<div class="fighter-search-empty">Боец не найден. Проверь написание имени или прозвища.</div>';
+        if (matches.length > visible.length) {
+          results.insertAdjacentHTML("beforeend", '<div class="fighter-search-hint">Найдено ' + matches.length + '. Уточни запрос, чтобы сузить список.</div>');
+        }
+        results.querySelectorAll("[data-fighter-id]").forEach(button => {
+          button.addEventListener("click", () => {
+            selectedId = button.dataset.fighterId;
+            const fighter = available.find(item => item.id === selectedId);
+            selectedLabel.textContent = fighter?.full_name || "Боец не выбран";
+            selectedLabel.classList.toggle("is-selected", Boolean(fighter));
+            haptic();
+            renderResults(search.value);
+          });
+        });
+      };
+
+      search.addEventListener("input", () => renderResults(search.value));
+      renderResults();
+      if (selectedId) {
+        const selectedFighter = available.find(fighter => fighter.id === selectedId);
+        if (selectedFighter) {
+          selectedLabel.textContent = selectedFighter.full_name;
+          selectedLabel.classList.add("is-selected");
+        }
+      }
       document.getElementById("cancelWizard").onclick = closeModal;
       document.getElementById("nextWizard").onclick = () => {
-        const selected = document.getElementById("fighterExisting").value;
-        if (!selected) { say("Выбери бойца из списка."); return; }
-        if (step === 1 && ids[0] === selected) { say("Нужны два разных бойца."); return; }
-        ids[step] = selected;
+        if (!selectedId) { say("Сначала найди и выбери бойца."); return; }
+        if (step === 1 && ids[0] === selectedId) { say("Нужны два разных бойца."); return; }
+        ids[step] = selectedId;
         if (step === 0) { step = 1; renderStep(); }
         else renderFightStep();
       };
