@@ -116,14 +116,6 @@ After deployment, open `https://YOUR-RENDER-SERVICE.onrender.com/api/health`. It
 
 The frontend sends the raw `Telegram.WebApp.initData` to the server. The server verifies Telegram's HMAC-SHA256 signature and timestamp before accepting the user identity or owner actions. It does not trust `initDataUnsafe` or a client-supplied Telegram ID.
 
-## Mandatory Telegram channel subscription
-
-The Mini App requires an active subscription to **@khamoi** before it opens the ROUND interface. The first screen shows a subscribe button and a manual **«Я подписался — проверить»** action. Telegram membership is checked with Bot API `getChatMember`; the server also blocks all data and admin API routes for users who are not subscribed.
-
-Add the same bot whose token is stored in `TELEGRAM_BOT_TOKEN` to **@khamoi** and promote it to a channel administrator. This is required because Telegram only guarantees `getChatMember` checks for other users when the bot is an administrator. No posting or delete permissions are needed for this check.
-
-The channel defaults to `@khamoi`. It can be changed through the Render variable `REQUIRED_TELEGRAM_CHANNEL`. No Supabase schema changes are required.
-
 ## Local development
 
 Requires Node.js 22+.
