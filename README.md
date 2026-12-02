@@ -33,11 +33,12 @@
 
 ## Supabase
 
-1. Создайте проект Supabase.
-2. Выполните файл supabase/schema.sql в SQL Editor.\n3. Выполните миграцию supabase/migrations/202612020002_booking_comments.sql, чтобы включить комментарий к записи и обновлённую RPC-функцию.\n4. В настройках Data API проверьте, что схема public доступна через API. В новых проектах таблицы не обязательно автоматически публикуются в Data API.\n5. Укажите Project URL и серверный service_role key в SUPABASE_URL и SUPABASE_SERVICE_ROLE_KEY.\n6. Не помещайте service_role key в клиентский JavaScript, GitHub или публичные переменные.
-3. В настройках Data API проверьте, что схема public доступна через API. В новых проектах таблицы не обязательно автоматически публикуются в Data API.
-4. Укажите Project URL и серверный service_role key в SUPABASE_URL и SUPABASE_SERVICE_ROLE_KEY.
-5. Не помещайте service_role key в клиентский JavaScript, GitHub или публичные переменные.
+1. Создайте отдельный проект Supabase для PRIME.
+2. Выполните файл `supabase/schema.sql` в SQL Editor.
+3. Выполните миграцию `supabase/migrations/202612020002_booking_comments.sql` — она добавляет комментарий клиента и обновляет RPC-функцию создания записи.
+4. В настройках Data API проверьте, что схема public доступна через API.
+5. Укажите Project URL и серверный service_role key в `SUPABASE_URL` и `SUPABASE_SERVICE_ROLE_KEY`.
+6. Не помещайте service_role key в клиентский JavaScript, GitHub или публичные переменные.
 
 Добавьте фактических мастеров через админ-панель. Пока список барберов пуст, клиент не сможет завершить запись.
 
