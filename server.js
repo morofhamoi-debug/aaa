@@ -225,9 +225,14 @@ async function createBooking(input, user, manual = false) {
   const barberId = String(input.barberId || "");
   const date = String(input.date || "");
   const time = String(input.time || "");
+  const comment = String(input.comment || input.clientComment || "").trim().slice(0, 1000);
+  const serviceList = await services();
+  const selectedService = serviceList.find(item => item.id === serviceId);
+  if (!selectedService) throw new Error("SERVICE_NOT_FOUND");
+  const serviceDuration = Number(selectedService.duration_minutes || SLOT_MINUTES);
   if (name.length < 2 || phone.replace(/\D/g, "").length < 7) throw new Error("INVALID_CLIENT");
   assertDate(date);
-  if (!isAllowedSlot(date, time, { openTime: OPEN_TIME, closeTime: CLOSE_TIME, durationMinutes: SLOT_MINUTES, stepMinutes: SLOT_MINUTES })) {
+  if (!isAllowedSlot(date, time, { openTime: OPEN_TIME, closeTime: CLOSE_TIME, durationMinutes: serviceDuration, stepMinutes: 30 })) {
     throw new Error("INVALID_SLOT");
   }
   const startAt = localDateTimeToIso(date, time, BUSINESS_TIMEZONE);
@@ -239,12 +244,12 @@ async function createBooking(input, user, manual = false) {
       p_service_id: serviceId,
       p_barber_id: barberId,
       p_start_at: startAt,
+      p_client_comment: comment || null,
       p_telegram_user_id: user ? Number(user.id) : null,
       p_telegram_username: user && user.username ? user.username : null
     }
   });
   const appointment = Array.isArray(result) ? result[0] : result;
-  const serviceList = await services();
   const barberList = await barbers();
   const service = serviceList.find(item => item.id === serviceId);
   const barber = barberList.find(item => item.id === barberId);
@@ -266,9 +271,13 @@ async function createBooking(input, user, manual = false) {
   return appointment;
 }
 
-async function slotsFor(date, barberId) {
+async function slotsFor(date, barberId, serviceId) {
   assertDate(date);
   if (!barberId) throw new Error("BARBER_REQUIRED");
+  const serviceList = await services();
+  const selectedService = serviceList.find(item => item.id === serviceId);
+  if (!selectedService) throw new Error("SERVICE_NOT_FOUND");
+  const serviceDuration = Number(selectedService.duration_minutes || SLOT_MINUTES);
   const from = localDateTimeToIso(date, "00:00", BUSINESS_TIMEZONE);
   const to = localDateTimeToIso(addDays(date, 1), "00:00", BUSINESS_TIMEZONE);
   const range = "start_at=gte." + encodeURIComponent(from) + "&start_at=lt." + encodeURIComponent(to);
@@ -276,7 +285,7 @@ async function slotsFor(date, barberId) {
     db("appointments?select=barber_id,start_at,end_at,status&" + range + "&status=eq.confirmed"),
     db("availability_blocks?select=barber_id,start_at,end_at&" + range)
   ]);
-  return generateSlots(date, { openTime: OPEN_TIME, closeTime: CLOSE_TIME, durationMinutes: SLOT_MINUTES, stepMinutes: SLOT_MINUTES }).map(slot => {
+  return generateSlots(date, { openTime: OPEN_TIME, closeTime: CLOSE_TIME, durationMinutes: serviceDuration, stepMinutes: 30 }).map(slot => {
     const start = localDateTimeToIso(date, slot.time, BUSINESS_TIMEZONE);
     const end = localDateTimeToIso(date, slot.endTime, BUSINESS_TIMEZONE);
     const busy = appointments.some(item => item.barber_id === barberId && new Date(item.start_at) < new Date(end) && new Date(item.end_at) > new Date(start));
@@ -525,7 +534,7 @@ async function route(req, res) {
 
   if (url.pathname === "/api/slots" && req.method === "GET") {
     if (!DB_READY) return json(res, 503, { error: "DATABASE_NOT_CONFIGURED", slots: [] });
-    return json(res, 200, { slots: await slotsFor(url.searchParams.get("date") || "", url.searchParams.get("barberId") || "") });
+    return json(res, 200, { slots: await slotsFor(url.searchParams.get("date") || "", url.searchParams.get("barberId") || "", url.searchParams.get("serviceId") || "") });
   }
 
   if (url.pathname === "/api/appointments" && req.method === "POST") {
