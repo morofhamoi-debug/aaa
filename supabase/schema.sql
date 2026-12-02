@@ -51,6 +51,8 @@ create table if not exists public.availability_blocks (
 
 create index if not exists availability_blocks_start_idx on public.availability_blocks (start_at);
 
+create unique index if not exists services_category_name_uidx on public.services (category, name);
+
 insert into public.services (category, name, price_rub, duration_minutes, sort_order)
 values
   ('haircuts', 'Мужская стрижка', 1500, 60, 10),

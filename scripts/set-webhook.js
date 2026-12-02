@@ -1,3 +1,16 @@
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+const ENV_FILE = path.join(ROOT, ".env");
+if (fs.existsSync(ENV_FILE)) {
+  for (const line of fs.readFileSync(ENV_FILE, "utf8").split(/\r?\n/)) {
+    const match = /^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/.exec(line);
+    if (match && process.env[match[1]] === undefined) process.env[match[1]] = match[2].replace(/^([\x22\x27])(.*)\1$/, "$2");
+  }
+}
+
 const token = process.env.TELEGRAM_BOT_TOKEN;
 const baseUrl = (process.env.PUBLIC_BASE_URL || "").replace(/\/+$/, "");
 const secret = process.env.TELEGRAM_WEBHOOK_SECRET;
