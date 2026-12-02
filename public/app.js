@@ -181,24 +181,20 @@ function setupBooking() {
 }
 
 function renderMyBookings() {
-  const user = tg && tg.initDataUnsafe ? tg.initDataUnsafe.user : null;
   shell('<section class="page-heading">' + sectionEyebrow("YOUR VISITS") + '<h1>Мои записи<em>.</em></h1><p>Проверь детали предстоящего визита.</p></section>' +
-    '<section class="panel lookup-panel"><label class="field"><span>Номер телефона</span><input id="lookup-phone" type="tel" placeholder="+7 900 000-00-00"></label><button class="button button-light" id="lookup-submit">Найти запись</button><div id="booking-results"></div></section>');
-  const button = document.getElementById("lookup-submit");
-  const phone = document.getElementById("lookup-phone");
+    '<section class="panel lookup-panel"><div id="booking-results"><p class="muted">Загружаем твои записи…</p></div></section>');
   const results = document.getElementById("booking-results");
-  if (user && user.first_name) phone.placeholder = "Введите телефон, указанный при записи";
-  button.addEventListener("click", async () => {
-    const query = "/api/my-appointments?phone=" + encodeURIComponent(phone.value.trim());
-    results.innerHTML = '<p class="muted">Ищем записи…</p>';
-    try {
-      const data = await api(query);
-      if (!data.appointments.length) return results.innerHTML = '<p class="empty-state">Активных записей не найдено.</p>';
-      results.innerHTML = data.appointments.map(item => '<article class="appointment-card"><div><span class="tiny-label">' + esc(new Date(item.start_at).toLocaleString("ru-RU")) + '</span><h3>' + esc(item.service && item.service.name || "Услуга") + '</h3><p>' + esc(item.barber && item.barber.name || "Мастер") + '</p></div><strong>' + esc(item.status) + '</strong></article>').join("");
-    } catch (error) { results.innerHTML = '<p class="notice notice-warn">' + esc(error.message) + '</p>'; }
+  if (!initData) {
+    results.innerHTML = '<p class="notice notice-warn">Чтобы безопасно посмотреть личные записи, открой PRIME через Telegram-бота.</p><a class="button button-light" href="/" data-link>На главную</a>';
+    return;
+  }
+  api("/api/my-appointments").then(data => {
+    if (!data.appointments.length) return results.innerHTML = '<p class="empty-state">Записей пока нет.</p>';
+    results.innerHTML = data.appointments.map(item => '<article class="appointment-card"><div><span class="tiny-label">' + esc(new Date(item.start_at).toLocaleString("ru-RU", { timeZone: state.config.timeZone || "Europe/Moscow" })) + '</span><h3>' + esc(item.service && item.service.name || "Услуга") + '</h3><p>' + esc(item.barber && item.barber.name || "Мастер") + '</p></div><strong>' + esc(item.status) + '</strong></article>').join("");
+  }).catch(error => {
+    results.innerHTML = '<p class="notice notice-warn">' + esc(error.message) + '</p>';
   });
 }
-
 function renderAbout() {
   const config = state.config || {};
   shell('<section class="page-heading">' + sectionEyebrow("ABOUT PRIME") + '<h1>Стиль.<br><em>Качество.</em><br>Детали.</h1><p>Пространство мужского стиля и точной работы.</p></section>' +

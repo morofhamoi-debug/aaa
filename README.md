@@ -48,7 +48,7 @@ Build Command: npm install
 Start Command: npm start
 Health Check Path: /api/health
 
-Добавьте секретные значения из .env.example в Environment на Render. После первого деплоя укажите публичный URL в PUBLIC_BASE_URL и TELEGRAM_WEBAPP_URL.
+Blueprint явно выбирает бесплатный тариф Free и регион Frankfurt, чтобы не создавать платную вычислительную службу по умолчанию. Важно: Render останавливает бесплатный web service после 15 минут без входящих запросов; пробуждение может занимать около минуты. Это подходит для демонстрации, но не для надёжной рабочей записи с мгновенными ответами webhook. Для реального запуска 24/7 понадобится тариф без остановки. Добавьте секретные значения из .env.example в Environment на Render. После первого деплоя укажите публичный URL в PUBLIC_BASE_URL и TELEGRAM_WEBAPP_URL.
 
 ## Telegram
 

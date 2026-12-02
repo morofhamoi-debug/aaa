@@ -540,9 +540,8 @@ async function route(req, res) {
   if (url.pathname === "/api/my-appointments" && req.method === "GET") {
     if (!DB_READY) return json(res, 503, { error: "DATABASE_NOT_CONFIGURED" });
     const user = telegramUser(req.headers["x-telegram-init-data"]);
-    const phone = url.searchParams.get("phone") || "";
-    if (!user && phone.replace(/\D/g, "").length < 7) return json(res, 400, { error: "PHONE_REQUIRED" });
-    const filter = user ? "telegram_user_id=eq." + encodeURIComponent(user.id) : "client_phone=eq." + encodeURIComponent(phone.replace(/\D/g, ""));
+    if (!user) return json(res, 401, { error: "TELEGRAM_AUTH_REQUIRED", message: "Открой мои записи внутри Telegram Mini App." });
+    const filter = "telegram_user_id=eq." + encodeURIComponent(user.id);
     const rows = await db("appointments?select=*,service:services(name,price_rub),barber:barbers(name)&" + filter + "&order=start_at.desc&limit=20");
     return json(res, 200, { appointments: rows });
   }
