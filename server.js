@@ -262,6 +262,7 @@ async function createBooking(input, user, manual = false) {
     "Дата: " + date,
     "Время: " + time,
     "Стоимость: " + (service ? Number(service.price_rub).toLocaleString("ru-RU") + " ₽" : "—"),
+    comment ? "Комментарий: " + comment : "",
     manual ? "Добавлена администратором вручную." : "Создана клиентом онлайн."
   ].join("\n");
   if (!manual) await notifyAdmins(notice);
@@ -356,7 +357,12 @@ async function adminRoutes(req, res, url) {
   if (appointmentMatch && req.method === "PATCH") {
     const input = await bodyJson(req);
     if (!["confirmed", "cancelled", "completed"].includes(input.status)) return json(res, 400, { error: "INVALID_STATUS" });
+    const existing = await db("appointments?select=client_name,client_phone,start_at,service:services(name),barber:barbers(name)&id=eq." + encodeURIComponent(appointmentMatch[1]));
     await db("appointments?id=eq." + encodeURIComponent(appointmentMatch[1]), { method: "PATCH", body: { status: input.status }, prefer: "return=minimal" });
+    if (existing[0]) {
+      const item = existing[0];
+      await notifyAdmins(["Запись PRIME BARBERSHOP: статус изменён", "Клиент: " + item.client_name, "Телефон: " + item.client_phone, "Услуга: " + (item.service?.name || "—"), "Барбер: " + (item.barber?.name || "—"), "Статус: " + input.status, "Начало: " + item.start_at].join("\\n"));
+    }
     return json(res, 200, { ok: true });
   }
 
