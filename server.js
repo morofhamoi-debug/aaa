@@ -361,7 +361,7 @@ async function adminRoutes(req, res, url) {
     await db("appointments?id=eq." + encodeURIComponent(appointmentMatch[1]), { method: "PATCH", body: { status: input.status }, prefer: "return=minimal" });
     if (existing[0]) {
       const item = existing[0];
-      await notifyAdmins(["Запись PRIME BARBERSHOP: статус изменён", "Клиент: " + item.client_name, "Телефон: " + item.client_phone, "Услуга: " + (item.service?.name || "—"), "Барбер: " + (item.barber?.name || "—"), "Статус: " + input.status, "Начало: " + item.start_at].join("\\n"));
+      await notifyAdmins(["Запись PRIME BARBERSHOP: статус изменён", "Клиент: " + item.client_name, "Телефон: " + item.client_phone, "Услуга: " + (item.service?.name || "—"), "Барбер: " + (item.barber?.name || "—"), "Статус: " + input.status, "Начало: " + item.start_at].join("\n"));
     }
     return json(res, 200, { ok: true });
   }
