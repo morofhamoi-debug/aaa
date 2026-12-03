@@ -1,80 +1,13 @@
-import http from "node:http";
-import fs from "node:fs";
-import path from "node:path";
-import crypto from "node:crypto";
-import { fileURLToPath } from "node:url";
-
-const ROOT = path.dirname(fileURLToPath(import.meta.url));
-const PUBLIC = path.join(ROOT, "public");
-const PORT = Number(process.env.PORT || 3000);
-const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || "";
-const SUPABASE_URL = (process.env.SUPABASE_URL || "").replace(/\/+$/, "");
-const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
-
-function send(res, status, data) {
-  res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
-  res.end(JSON.stringify(data));
-}
-async function readBody(req) {
-  const chunks=[]; let size=0;
-  for await (const c of req) { size += c.length; if (size > 8192) throw new Error("BODY_TOO_LARGE"); chunks.push(c); }
-  return chunks.length ? JSON.parse(Buffer.concat(chunks).toString("utf8")) : {};
-}
-function verifyInitData(raw) {
-  if (!BOT_TOKEN || !raw) return null;
-  try {
-    const p = new URLSearchParams(raw);
-    const hash = p.get("hash"); const authDate = Number(p.get("auth_date") || 0);
-    const now = Math.floor(Date.now()/1000);
-    if (!hash || !authDate || now-authDate > 86400 || authDate > now+60) return null;
-    const data = [...p.entries()].filter(([k])=>k!=="hash").sort(([a],[b])=>a.localeCompare(b)).map(([k,v])=>k+"="+v).join("\n");
-    const secret = crypto.createHmac("sha256","WebAppData").update(BOT_TOKEN).digest();
-    const calc = crypto.createHmac("sha256",secret).update(data).digest("hex");
-    const a=Buffer.from(calc,"hex"), b=Buffer.from(hash,"hex");
-    if (a.length!==b.length || !crypto.timingSafeEqual(a,b)) return null;
-    const user = JSON.parse(p.get("user") || "null");
-    return user && Number.isSafeInteger(Number(user.id)) ? user : null;
-  } catch { return null; }
-}
-async function db(fn, args) {
-  if (!SUPABASE_URL || !SERVICE_KEY) throw new Error("DATABASE_NOT_CONFIGURED");
-  const r = await fetch(SUPABASE_URL + "/rest/v1/rpc/" + fn, {
-    method:"POST", headers:{ apikey:SERVICE_KEY, Authorization:"Bearer "+SERVICE_KEY, "Content-Type":"application/json" },
-    body:JSON.stringify(args)
-  });
-  const body=await r.text();
-  if (!r.ok) throw new Error("DATABASE_ERROR_"+r.status+": "+body.slice(0,300));
-  return body ? JSON.parse(body) : null;
-}
-function mime(file) { return ({".html":"text/html; charset=utf-8",".css":"text/css; charset=utf-8",".js":"text/javascript; charset=utf-8",".svg":"image/svg+xml",".png":"image/png",".webp":"image/webp"})[path.extname(file)] || "application/octet-stream"; }
-function staticFile(req,res,url) {
-  let name = url.pathname === "/" ? "index.html" : decodeURIComponent(url.pathname.slice(1));
-  const file=path.resolve(PUBLIC,name);
-  if (!file.startsWith(PUBLIC+path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) { res.writeHead(404); return res.end("Not found"); }
-  res.writeHead(200,{"Content-Type":mime(file),"Cache-Control":file.endsWith("index.html")?"no-cache":"public, max-age=3600","X-Content-Type-Options":"nosniff"});
-  fs.createReadStream(file).pipe(res);
-}
-const server=http.createServer(async(req,res)=>{
-  const url=new URL(req.url,"http://localhost");
-  if (req.method==="GET" && url.pathname==="/api/health") return send(res,200,{ok:true,app:"TAPEX",database:Boolean(SUPABASE_URL&&SERVICE_KEY),telegram:Boolean(BOT_TOKEN)});
-  if (url.pathname.startsWith("/api/")) {
-    if (!["GET","POST"].includes(req.method)) return send(res,405,{error:"METHOD_NOT_ALLOWED"});
-    const user=verifyInitData(req.headers["x-telegram-init-data"]);
-    if (!user) return send(res,401,{error:BOT_TOKEN?"TELEGRAM_AUTH_REQUIRED":"BOT_TOKEN_NOT_CONFIGURED"});
-    try {
-      if (req.method==="GET" && url.pathname==="/api/me") {
-        const player=await db("tapex_register_player",{p_telegram_id:Number(user.id),p_username:user.username||null,p_first_name:user.first_name||"Player",p_photo_url:user.photo_url||null});
-        return send(res,200,{player});
-      }
-      if (req.method==="POST" && url.pathname==="/api/tap") {
-        const body=await readBody(req); const taps=Math.max(1,Math.min(25,Math.floor(Number(body.taps)||1)));
-        const result=await db("tapex_add_taps",{p_telegram_id:Number(user.id),p_taps:taps});
-        return send(res,200,result);
-      }
-      return send(res,404,{error:"NOT_FOUND"});
-    } catch(e) { console.error(e); return send(res,500,{error:"SERVER_ERROR",message:e.message==="DATABASE_NOT_CONFIGURED"?"Database is not configured":"Request failed"}); }
-  }
-  if (req.method==="GET") return staticFile(req,res,url);
-  res.writeHead(405); res.end("Method not allowed");
-});
-server.listen(PORT,"0.0.0.0",()=>console.log("TAPEX server listening on "+PORT));
+import http from "node:http";import crypto from "node:crypto";import fs from "node:fs/promises";import path from "node:path";import {fileURLToPath} from "node:url";
+const PORT=Number(process.env.PORT||3000),ROOT=path.resolve(path.dirname(fileURLToPath(import.meta.url)),"../public"),URL0=(process.env.SUPABASE_URL||"").replace(/\/+$/,""),KEY=process.env.SUPABASE_SERVICE_ROLE_KEY||"",BOT=process.env.TELEGRAM_BOT_TOKEN||"";
+const ok=!!(URL0&&KEY);function out(r,s,d,t="application/json; charset=utf-8"){r.writeHead(s,{"Content-Type":t,"Cache-Control":"no-store"});r.end(t.startsWith("application/json")?JSON.stringify(d):d)}
+async function db(p,m="GET",b){if(!ok)throw Error("DB_NOT_CONFIGURED");const r=await fetch(URL0+"/rest/v1/"+p,{method:m,headers:{apikey:KEY,Authorization:"Bearer "+KEY,"Content-Type":"application/json",Prefer:"return=representation"},body:b===undefined?undefined:JSON.stringify(b)});const t=await r.text();let j;try{j=t?JSON.parse(t):null}catch{j=t}if(!r.ok)throw Error(j?.message||"DB_ERROR");return j}
+function user(raw){try{if(!raw||!BOT)return null;const p=new URLSearchParams(raw),h=p.get("hash"),ts=+p.get("auth_date");if(!h||!ts||Date.now()/1000-ts>86400||ts>Date.now()/1000+60)return null;const data=[...p.entries()].filter(x=>x[0]!=="hash").sort((a,b)=>a[0].localeCompare(b[0])).map(x=>x[0]+"="+x[1]).join("\n"),sec=crypto.createHmac("sha256","WebAppData").update(BOT).digest(),v=crypto.createHmac("sha256",sec).update(data).digest("hex");if(!crypto.timingSafeEqual(Buffer.from(v),Buffer.from(h)))return null;const u=JSON.parse(p.get("user")||"null");return u?.id?u:null}catch{return null}}
+async function body(q){let s="";for await(const c of q){s+=c;if(s.length>10000)throw Error("BODY_TOO_LARGE")}return s?JSON.parse(s):{}}
+async function route(q,r){const u=new URL(q.url,"http://local");if(u.pathname==="/api/health")return out(r,200,{ok:true,service:"TAPEX",databaseConfigured:ok,telegramConfigured:!!BOT});
+if(u.pathname.startsWith("/api/")){const a=user(q.headers["x-telegram-init-data"]);if(!a)return out(r,401,{error:"TELEGRAM_AUTH_REQUIRED",message:"Открой игру через Telegram-бота."});if(!ok)return out(r,503,{error:"DATABASE_NOT_CONFIGURED"});
+if(u.pathname==="/api/state"&&q.method==="GET"){let p=await db("tapex_players?telegram_id=eq."+a.id+"&select=*");if(!p.length)p=await db("tapex_players","POST",{telegram_id:a.id,username:a.username||null,first_name:a.first_name||"Игрок"});const upgrades=await db("tapex_upgrades?select=*&order=sort_order.asc"),owned=await db("tapex_player_upgrades?telegram_id=eq."+a.id+"&select=upgrade_id,level");return out(r,200,{player:p[0],upgrades:upgrades.map(x=>({...x,level:owned.find(y=>y.upgrade_id===x.id)?.level||0})),user:{first_name:a.first_name||"Игрок"}})}
+if(u.pathname==="/api/tap"&&q.method==="POST"){const n=Math.max(1,Math.min(100,Math.floor(+(await body(q)).taps||1)));return out(r,200,await db("rpc/tapex_apply_taps","POST",{p_telegram_id:a.id,p_taps:n}))}
+if(u.pathname==="/api/upgrade"&&q.method==="POST"){const id=String((await body(q)).id||""),ups=await db("tapex_upgrades?id=eq."+encodeURIComponent(id)+"&select=*"),ps=await db("tapex_players?telegram_id=eq."+a.id+"&select=*");if(!ups.length||!ps.length)return out(r,404,{error:"NOT_FOUND"});const up=ups[0],own=await db("tapex_player_upgrades?telegram_id=eq."+a.id+"&upgrade_id=eq."+encodeURIComponent(id)+"&select=*"),level=own[0]?.level||0,cost=Math.floor(up.base_cost*Math.pow(1.65,level));if(level>=up.max_level)return out(r,400,{error:"MAX_LEVEL"});if(ps[0].balance<cost)return out(r,400,{error:"NOT_ENOUGH_COINS"});await db("tapex_players?telegram_id=eq."+a.id,"PATCH",{balance:ps[0].balance-cost,updated_at:new Date().toISOString()});if(own.length)await db("tapex_player_upgrades?telegram_id=eq."+a.id+"&upgrade_id=eq."+encodeURIComponent(id),"PATCH",{level:level+1});else await db("tapex_player_upgrades","POST",{telegram_id:a.id,upgrade_id:id,level:1});return out(r,200,{ok:true})}return out(r,404,{error:"NOT_FOUND"})}
+let p=u.pathname==="/"?"index.html":decodeURIComponent(u.pathname).replace(/^\/+/, "");if(p.includes(".."))return out(r,403,"Forbidden","text/plain");try{const f=path.join(ROOT,p),b=await fs.readFile(f),ext=path.extname(f),types={".html":"text/html; charset=utf-8",".js":"text/javascript; charset=utf-8",".css":"text/css; charset=utf-8",".svg":"image/svg+xml"};return out(r,200,b.toString(),types[ext]||"application/octet-stream")}catch{return out(r,404,"Not found","text/plain")}}
+http.createServer((q,r)=>route(q,r).catch(e=>{console.error(e);out(r,500,{error:"SERVER_ERROR"})})).listen(PORT,()=>console.log("TAPEX on "+PORT));
