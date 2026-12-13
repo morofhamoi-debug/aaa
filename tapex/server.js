@@ -292,6 +292,7 @@ async function marketRoute(req, res, url) {
   if (pathName === "/api/market/favorites" && req.method === "POST") {
     const input=await readBody(req);
     if(!input||!validUuid(input.offerId)) return sendJson(res,400,{error:"INVALID_OFFER"});
+    await ensureProfile(account);
     const q="pubg_favorites?select=offer_id&user_id=eq."+encodeURIComponent(account.id)+"&offer_id=eq."+encodeURIComponent(input.offerId)+"&limit=1";
     if(!(await db(q)).length) await db("pubg_favorites","POST",{user_id:Number(account.id),offer_id:input.offerId});
     return sendJson(res,200,{saved:true});
@@ -308,6 +309,7 @@ async function marketRoute(req, res, url) {
     const input=await readBody(req), reasons=["fraud","fake","prohibited","account_access","other"];
     if(!input||!reasons.includes(input.reason)) return sendJson(res,400,{error:"INVALID_REPORT_REASON"});
     if(!validUuid(input.offerId)&&!validTelegramId(input.sellerId)) return sendJson(res,400,{error:"REPORT_TARGET_REQUIRED"});
+    await ensureProfile(account);
     const details=String(input.details||"").trim();
     if(details.length>500) return sendJson(res,400,{error:"REPORT_TOO_LONG"});
     const rows=await db("pubg_reports","POST",{reporter_id:Number(account.id),offer_id:validUuid(input.offerId)?input.offerId:null,reported_seller_id:validTelegramId(input.sellerId)?Number(input.sellerId):null,reason:input.reason,details});
@@ -390,7 +392,7 @@ async function marketRoute(req, res, url) {
 
   if (pathName === "/api/market/orders" && req.method === "GET") {
     const id = encodeURIComponent(account.id);
-    const select = "select=*,offer:pubg_offers(title,category,quantity,price_rub),buyer:pubg_profiles!pubg_orders_buyer_id_fkey(telegram_id,username,first_name),seller:pubg_profiles!pubg_orders_seller_id_fkey(telegram_id,username,first_name),review:pubg_reviews!pubg_reviews_order_id_fkey(id),events:pubg_order_events(status,note,created_at,actor_id)";
+    const select = "select=*,offer:pubg_offers(title,category,quantity,price_rub),buyer:pubg_profiles!pubg_orders_buyer_id_fkey(telegram_id,username,first_name),seller:pubg_profiles!pubg_orders_seller_id_fkey(telegram_id,username,first_name),review:pubg_reviews!pubg_reviews_order_id_fkey(id),events:pubg_order_events(status,note,created_at,actor_id)&events.order=created_at.asc";
     const [buyerOrders, sellerOrders] = await Promise.all([
       db("pubg_orders?" + select + "&buyer_id=eq." + id + "&order=created_at.desc&limit=50"),
       db("pubg_orders?" + select + "&seller_id=eq." + id + "&order=created_at.desc&limit=50")
