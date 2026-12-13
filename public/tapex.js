@@ -307,7 +307,7 @@ function orderCard(order) {
   if (order.status === "accepted" && isSeller) actions += '<button class="primary-btn" data-order-action="delivered" data-order-id="' + escapeHtml(order.id) + '">Отметить выполненным</button>';
   if (order.status === "delivered" && isBuyer) actions += '<button class="primary-btn" data-order-action="complete" data-order-id="' + escapeHtml(order.id) + '">Подтвердить получение</button>';
   if ((order.status === "pending" || order.status === "accepted") && (isBuyer || isSeller)) actions += '<button class="secondary-btn" data-order-action="cancel" data-order-id="' + escapeHtml(order.id) + '">Отменить</button>';
-  const hasReview = Array.isArray(order.review) && order.review.length > 0;
+  const hasReview = Array.isArray(order.review) ? order.review.length > 0 : Boolean(order.review);
   if (order.status === "completed" && isBuyer && !hasReview) actions += '<button class="secondary-btn" data-review-order="' + escapeHtml(order.id) + '">Оставить отзыв</button>';
   const other = isSeller ? order.buyer : order.seller;
   const otherLabel = isSeller ? "Покупатель" : "Продавец";
