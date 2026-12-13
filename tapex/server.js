@@ -86,7 +86,9 @@ async function readBody(req) {
     if (raw.length > 16000) throw new Error("BODY_TOO_LARGE");
   }
   try {
-    return raw ? JSON.parse(raw) : {};
+    const value=raw?JSON.parse(raw):{};
+    if(!value||typeof value!=="object"||Array.isArray(value)) throw new Error("INVALID_JSON");
+    return value;
   } catch {
     throw new Error("INVALID_JSON");
   }
@@ -305,6 +307,7 @@ async function marketRoute(req, res, url) {
   if(pathName==="/api/market/reports"&&req.method==="POST"){
     const input=await readBody(req), reasons=["fraud","fake","prohibited","account_access","other"];
     if(!input||!reasons.includes(input.reason)) return sendJson(res,400,{error:"INVALID_REPORT_REASON"});
+    if(!validUuid(input.offerId)&&!validTelegramId(input.sellerId)) return sendJson(res,400,{error:"REPORT_TARGET_REQUIRED"});
     const details=String(input.details||"").trim();
     if(details.length>500) return sendJson(res,400,{error:"REPORT_TOO_LONG"});
     const rows=await db("pubg_reports","POST",{reporter_id:Number(account.id),offer_id:validUuid(input.offerId)?input.offerId:null,reported_seller_id:validTelegramId(input.sellerId)?Number(input.sellerId):null,reason:input.reason,details});
@@ -495,7 +498,7 @@ async function route(req, res) {
   const url = new URL(req.url, "http://localhost");
   if(url.pathname==="/api/health"&&req.method==="GET") return sendJson(res,200,{ok:true,service:"dropzone"});
   if (url.pathname === "/telegram/webhook" && req.method === "POST") {
-    if (!WEBHOOK_SECRET) return sendJson(res,503,{error:"WEBHOOK_SECRET_NOT_CONFIGURED"});
+    if (!BOT_TOKEN || !WEBHOOK_SECRET) return sendJson(res,503,{error:"WEBHOOK_NOT_CONFIGURED"});
     if (req.headers["x-telegram-bot-api-secret-token"] !== WEBHOOK_SECRET) {
       return sendJson(res, 401, { error: "INVALID_WEBHOOK_SECRET" });
     }
