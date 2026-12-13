@@ -84,7 +84,7 @@ test("webhook is closed when a secret is not configured", async () => {
     body: "{}"
   });
   assert.equal(response.status, 503);
-  assert.equal((await response.json()).error, "WEBHOOK_SECRET_NOT_CONFIGURED");
+  assert.equal((await response.json()).error, "WEBHOOK_NOT_CONFIGURED");
 });
 
 test("static routes reject unsupported methods", async () => {
