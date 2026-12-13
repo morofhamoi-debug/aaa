@@ -1,1 +1,484 @@
-const tg=window.Telegram?.WebApp;tg?.ready();tg?.expand();try{tg?.setHeaderColor("#090a12");tg?.setBackgroundColor("#090a12")}catch{}const init=tg?.initData||"",root=document.querySelector("#app");let S,busy=false;const f=n=>Math.floor(+n||0).toLocaleString("ru-RU"),e=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));async function api(p,m="GET",b){const r=await fetch(p,{method:m,headers:{"Content-Type":"application/json","X-Telegram-Init-Data":init},body:b?JSON.stringify(b):undefined}),d=await r.json();if(!r.ok)throw Error(d.message||d.error);return d}function toast(t){let n=document.querySelector("#toast");n.textContent=t;n.classList.add("show");setTimeout(()=>n.classList.remove("show"),1700)}function draw(){let p=S.player;root.innerHTML='<header><div class="brand"><b class="logo">T</b><div><b>TAPEX</b><small>COMMUNITY MINING</small></div></div><span>'+e(S.user.first_name)+'</span></header><main><section class="hero"><small>YOUR DIGITAL ECONOMY</small><h1>Играй. Развивайся.<br><em>Зарабатывай.</em></h1></section><section class="balance"><small>ТВОЙ БАЛАНС</small><strong id="bal">'+f(p.balance)+' <i>TPX</i></strong><div class="stats"><span>Уровень <b>'+p.level+'</b></span><span>Энергия <b id="en">'+p.energy+'/1000</b></span><span>Доход/ч <b>0</b></span></div></section><section class="tap"><small>НАЖИМАЙ, ЧТОБЫ ДОБЫВАТЬ TPX</small><button id="tap"><span>T</span><b>TAPEX</b><small>TOUCH TO MINE</small></button><div class="bar"><i id="bar" style="width:'+p.energy/10+'%"></i></div></section><nav><button data-tab="mine">⛏<small>Майнинг</small></button><button data-tab="upgrade">▦<small>Улучшения</small></button><button data-tab="tasks">✦<small>Задания</small></button><button data-tab="friends">♧<small>Друзья</small></button></nav><section id="panel"></section></main><div id="toast"></div><footer>TAPEX · TPX — ИГРОВЫЕ БАЛЛЫ, НЕ КРИПТОВАЛЮТА</footer>';document.querySelector("#tap").onclick=tap;document.querySelectorAll("[data-tab]").forEach(b=>b.onclick=()=>tab(b.dataset.tab));tab("mine")}function tab(n){document.querySelectorAll("[data-tab]").forEach(b=>b.classList.toggle("active",b.dataset.tab===n));let p=document.querySelector("#panel");if(n==="mine")p.innerHTML='<h2>Твой майнинг</h2><p>Нажимай на монету, чтобы пополнять игровой баланс.</p><div class="notice">TPX сейчас — только игровые баллы. Они не имеют денежной стоимости и не обещают будущий обмен.</div>';if(n==="upgrade")p.innerHTML='<h2>Улучшения</h2>'+S.upgrades.map(x=>'<article><div><b>'+e(x.title)+'</b><small>'+e(x.description)+' · уровень '+x.level+'</small></div><button data-buy="'+e(x.id)+'">'+f(x.base_cost*Math.pow(1.65,x.level))+' TPX</button></article>').join("");if(n==="tasks")p.innerHTML='<h2>Задания</h2><div class="notice">Задания появятся в следующем обновлении.</div>';if(n==="friends")p.innerHTML='<h2>Друзья</h2><div class="notice">Реферальная программа будет подключена после настройки Telegram-бота.</div>';p.querySelectorAll("[data-buy]").forEach(b=>b.onclick=()=>buy(b.dataset.buy))}async function tap(){if(busy)return;busy=true;try{let d=await api("/api/tap","POST",{taps:Math.min(10,S.player.energy)});S.player.balance=d.balance;S.player.energy=d.energy;document.querySelector("#bal").innerHTML=f(d.balance)+" <i>TPX</i>";document.querySelector("#en").textContent=d.energy+"/1000";document.querySelector("#bar").style.width=d.energy/10+"%";toast("+"+d.earned+" TPX");tg?.HapticFeedback?.impactOccurred("light")}catch(x){toast(x.message)}busy=false}async function buy(id){try{await api("/api/upgrade","POST",{id});S=await api("/api/state");draw();toast("Улучшение куплено")}catch(x){toast(x.message==="NOT_ENOUGH_COINS"?"Недостаточно TPX":x.message)}}async function start(){if(!init){root.innerHTML='<div class="gate"><h1>TAPEX</h1><p>Открой Mini App через Telegram-бота.</p></div>';return}try{S=await api("/api/state");draw()}catch(x){root.innerHTML='<div class="gate"><h1>TAPEX</h1><p>'+e(x.message)+'</p></div>'}}start();
+const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+if (tg) {
+  tg.ready();
+  tg.expand();
+  try { tg.setHeaderColor("#0b0d0b"); tg.setBackgroundColor("#0b0d0b"); tg.disableVerticalSwipes && tg.disableVerticalSwipes(); } catch {}
+}
+
+const root = document.getElementById("app");
+const initData = tg && tg.initData ? tg.initData : "";
+const tgUser = tg && tg.initDataUnsafe && tg.initDataUnsafe.user ? tg.initDataUnsafe.user : null;
+const state = {
+  view: "market",
+  category: "all",
+  query: "",
+  offers: [],
+  myOffers: [],
+  orders: [],
+  user: tgUser,
+  profile: null,
+  demo: false,
+  loading: true,
+  selectedOffer: null,
+  reviewOrder: null,
+  rating: 5
+};
+
+const categories = {
+  all: "Все предложения",
+  popularity: "Популярность",
+  rank: "Ранг",
+  services: "Услуги"
+};
+const categoryNames = { popularity: "Популярность", rank: "Ранг", services: "Услуги" };
+const statusNames = { pending: "Ожидает ответа", accepted: "Принят продавцом", delivered: "Ожидает подтверждения", completed: "Завершён", cancelled: "Отменён" };
+const $ = (selector, scope = document) => scope.querySelector(selector);
+const money = value => Number(value || 0).toLocaleString("ru-RU") + " ₽";
+const number = value => Number(value || 0).toLocaleString("ru-RU");
+const escapeHtml = value => String(value == null ? "" : value).replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char]));
+const formatQuantity = offer => {
+  const count = number(offer.quantity);
+  if (offer.category === "popularity") return count + " популярности";
+  if (offer.category === "rank") return "1 услуга";
+  return count + (Number(offer.quantity) === 1 ? " услуга" : " услуг");
+};
+const formatDelivery = mins => {
+  const n = Number(mins || 0);
+  if (n < 60) return n + " мин.";
+  if (n % 60 === 0 && n < 1440) return (n / 60) + " ч.";
+  if (n % 1440 === 0) return (n / 1440) + " дн.";
+  return Math.floor(n / 60) + " ч.";
+};
+
+async function api(url, options = {}) {
+  const headers = { "Content-Type": "application/json" };
+  if (initData) headers["X-Telegram-Init-Data"] = initData;
+  const response = await fetch(url, { ...options, headers: { ...headers, ...(options.headers || {}) } });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.message || data.error || "Не удалось выполнить запрос.");
+  return data;
+}
+
+function haptic(kind) {
+  try {
+    if (tg && tg.HapticFeedback) {
+      if (kind === "success" || kind === "error") tg.HapticFeedback.notificationOccurred(kind);
+      else tg.HapticFeedback.selectionChanged();
+    }
+  } catch {}
+}
+function toast(message, error = false) {
+  const node = document.createElement("div");
+  node.className = "toast";
+  node.textContent = message;
+  if (error) node.style.background = "#ffd1d1";
+  document.body.appendChild(node);
+  requestAnimationFrame(() => node.classList.add("show"));
+  setTimeout(() => {
+    node.classList.remove("show");
+    setTimeout(() => node.remove(), 220);
+  }, 2600);
+  haptic(error ? "error" : "success");
+}
+function requireTelegram() {
+  if (!initData) {
+    toast("Заказы и публикации доступны после открытия через Telegram Mini App.", true);
+    return false;
+  }
+  return true;
+}
+function userName(user) {
+  if (!user) return "Гость";
+  return user.first_name || user.username || "Игрок";
+}
+function initials(name) {
+  const value = String(name || "P").trim();
+  return escapeHtml(value.slice(0, 1).toUpperCase());
+}
+
+function header() {
+  const name = userName(state.profile || state.user);
+  return '<header class="topbar">' +
+    '<a class="brand" href="#" data-view="market"><span class="brand-mark">D</span><span class="brand-copy"><strong>DROPZONE</strong><small>PUBGM MARKET</small></span></a>' +
+    '<div class="top-actions"><div class="status-pill"><i class="status-dot"></i> PLAYER MARKET</div>' +
+    '<div class="user-pill"><span class="user-avatar">' + initials(name) + '</span><span>' + escapeHtml(name) + '</span></div>' +
+    '<div class="nav">' +
+      '<button class="' + (state.view === "market" ? "active" : "") + '" data-view="market">Маркет</button>' +
+      '<button class="' + (state.view === "orders" ? "active" : "") + '" data-view="orders">Заказы</button>' +
+      '<button class="' + (state.view === "seller" ? "active" : "") + '" data-view="seller">Мои предложения</button>' +
+    '</div></div></header>';
+}
+
+function footer() {
+  return '<footer class="footer"><span>DROPZONE · PUBG MOBILE MARKET</span><span>НЕ ОФИЦИАЛЬНЫЙ СЕРВИС PUBG</span></footer>' +
+    '<div class="footer-note">Площадка не связана с KRAFTON или Level Infinite. Не передавайте продавцам пароль и коды входа от аккаунта.</div>' +
+    '<nav class="mobile-nav">' +
+      '<button class="' + (state.view === "market" ? "active" : "") + '" data-view="market"><span>⌕</span>Маркет</button>' +
+      '<button class="' + (state.view === "orders" ? "active" : "") + '" data-view="orders"><span>▤</span>Заказы</button>' +
+      '<button class="' + (state.view === "seller" ? "active" : "") + '" data-view="seller"><span>＋</span>Продавать</button>' +
+    '</nav>';
+}
+
+function offerCard(offer) {
+  const seller = offer.seller || {};
+  const name = seller.first_name || "Игрок";
+  const ratingText = Number(seller.rating_count) > 0
+    ? '<span class="rating">★ ' + Number(seller.rating || 0).toFixed(2) + '</span><small>' + number(seller.rating_count) + ' отзывов</small>'
+    : '<small>Новый продавец</small>';
+  return '<article class="offer-card" data-open-offer="' + escapeHtml(offer.id) + '">' +
+    '<div class="card-top"><span class="category-label">' + escapeHtml(categoryNames[offer.category] || "Предложение") + '</span>' +
+    (offer.demo || state.demo ? '<span class="demo-label">ПРИМЕР</span>' : '') + '</div>' +
+    '<h3>' + escapeHtml(offer.title) + '</h3>' +
+    '<div class="card-quantity">' + escapeHtml(formatQuantity(offer)) + ' · до ' + escapeHtml(formatDelivery(offer.delivery_minutes)) + '</div>' +
+    '<div class="card-bottom"><div><div class="price">' + money(offer.price_rub) + '</div><div class="seller-line"><span class="seller-avatar">' + initials(name) + '</span>' +
+    '<span class="seller-meta"><span>' + escapeHtml(name) + '</span>' + ratingText + '</span></div></div>' +
+    '<button class="open-card" type="button" data-open-offer="' + escapeHtml(offer.id) + '">Подробнее ↗</button></div></article>';
+}
+
+function filteredOffers() {
+  return state.offers.filter(offer => {
+    const categoryMatches = state.category === "all" || offer.category === state.category;
+    const searchText = (String(offer.title || "") + " " + String(offer.description || "") + " " + String(offer.seller && offer.seller.first_name || "")).toLowerCase();
+    return categoryMatches && searchText.includes(state.query.toLowerCase());
+  });
+}
+
+function marketScreen() {
+  return '<main class="shell">' + header() +
+    '<section class="hero"><div><div class="eyebrow">MARKETPLACE FOR PLAYERS</div>' +
+    '<h1>Покупай и продавай<br><span>в PUBG Mobile.</span></h1>' +
+    '<p>Популярность, помощь с рангом и игровые услуги. Сравнивай предложения, проверяй отзывы и выбирай продавца.</p></div>' +
+    '<aside class="hero-side"><small>ПРОСТОЙ РЫНОК</small><strong>Без лишнего шума.</strong><p>Один каталог. Понятная цена. Профиль продавца и история заказов.</p></aside></section>' +
+    '<section><div class="market-head"><h2>Предложения</h2><span class="result-count" id="result-count"></span></div>' +
+    '<div class="toolbar"><label class="search-wrap"><span class="search-icon">⌕</span><input id="search" type="search" placeholder="Найти услугу или количество…" value="' + escapeHtml(state.query) + '"></label>' +
+    '<div class="filter-chips">' + Object.keys(categories).map(key => '<button class="chip ' + (state.category === key ? "active" : "") + '" data-category="' + key + '">' + categories[key] + '</button>').join("") + '</div></div>' +
+    '<div id="offer-grid" class="offer-grid"></div></section>' +
+    '<div class="disclaimer"><span class="disclaimer-mark">↗</span><div><b>Как проходят сделки</b>На старте площадка собирает заявки и отзывы, но не принимает оплату и не работает как гарант. Условия и расчёт стороны согласуют напрямую. Не передавайте данные входа от аккаунта.</div></div>' +
+    footer() + '</main>';
+}
+
+function renderOfferGrid() {
+  const grid = $("#offer-grid");
+  if (!grid) return;
+  const list = filteredOffers();
+  $("#result-count").textContent = list.length + " " + (list.length === 1 ? "предложение" : "предложений");
+  grid.innerHTML = list.length
+    ? list.map(offerCard).join("")
+    : '<div class="empty-state"><strong>Пока нет таких предложений</strong>Измени категорию или поисковый запрос.</div>';
+  grid.querySelectorAll("[data-open-offer]").forEach(node => {
+    node.addEventListener("click", event => {
+      event.stopPropagation();
+      const offer = state.offers.find(item => String(item.id) === String(node.dataset.openOffer));
+      if (offer) openOffer(offer);
+    });
+  });
+}
+
+function openModal(content) {
+  closeModal();
+  const layer = document.createElement("div");
+  layer.className = "modal-backdrop";
+  layer.id = "modal-layer";
+  layer.innerHTML = '<section class="modal" role="dialog" aria-modal="true">' + content + '</section>';
+  layer.addEventListener("click", event => {
+    if (event.target === layer) closeModal();
+  });
+  document.body.appendChild(layer);
+  const close = $("#modal-close", layer);
+  if (close) close.addEventListener("click", closeModal);
+}
+function closeModal() {
+  const layer = $("#modal-layer");
+  if (layer) layer.remove();
+}
+
+async function openOffer(offer) {
+  let reviews = [];
+  if (!offer.demo && !state.demo) {
+    try {
+      const data = await api("/api/market/offers/" + encodeURIComponent(offer.id) + "/reviews");
+      reviews = data.reviews || [];
+    } catch {}
+  }
+  const seller = offer.seller || {};
+  const sellerName = seller.first_name || "Игрок";
+  const contact = seller.username
+    ? '<a class="seller-contact" href="https://t.me/' + encodeURIComponent(seller.username) + '" target="_blank" rel="noopener">Написать продавцу ↗</a>'
+    : '<span class="form-hint">У продавца не указан публичный Telegram username.</span>';
+  const reviewHtml = reviews.length
+    ? reviews.map(review => '<div class="review-item"><div class="rating">' + "★".repeat(Number(review.rating || 0)) + '</div><p>' + escapeHtml(review.comment || "Без комментария") + '</p><small class="form-hint">' + escapeHtml(review.buyer && review.buyer.first_name || "Покупатель") + '</small></div>').join("")
+    : '<div class="form-hint">Отзывов пока нет. Они появятся после завершённых заказов.</div>';
+  const buyButton = offer.demo || state.demo
+    ? '<button class="secondary-btn wide" disabled>Демо-предложение · заказ недоступен</button>'
+    : '<button class="primary-btn wide" id="order-offer">Оставить заявку · ' + money(offer.price_rub) + '</button>';
+  openModal('<div class="modal-head"><h3>Предложение</h3><button class="close-btn" id="modal-close" aria-label="Закрыть">×</button></div>' +
+    '<div class="detail-category">' + escapeHtml(categoryNames[offer.category] || "Услуга") + '</div>' +
+    '<h2 class="detail-title">' + escapeHtml(offer.title) + '</h2>' +
+    '<div class="detail-description">' + escapeHtml(offer.description) + '</div>' +
+    '<div class="detail-facts"><div class="fact"><small>КОЛИЧЕСТВО</small><b>' + escapeHtml(formatQuantity(offer)) + '</b></div>' +
+    '<div class="fact"><small>ЦЕНА</small><b>' + money(offer.price_rub) + '</b></div>' +
+    '<div class="fact"><small>СРОК</small><b>' + escapeHtml(formatDelivery(offer.delivery_minutes)) + '</b></div></div>' +
+    '<div class="seller-line"><span class="seller-avatar">' + initials(sellerName) + '</span><span class="seller-meta"><span>' + escapeHtml(sellerName) + '</span>' +
+    '<small>' + (Number(seller.rating_count) ? '<span class="rating">★ ' + Number(seller.rating).toFixed(2) + '</span> · ' + number(seller.rating_count) + ' отзывов' : 'Новый продавец') + '</small></span></div>' +
+    '<div style="margin:9px 0 18px">' + contact + '</div>' +
+    '<div class="modal-head"><h3>Отзывы</h3></div><div class="review-list">' + reviewHtml + '</div>' + buyButton);
+  const button = $("#order-offer");
+  if (button) button.addEventListener("click", () => placeOrder(offer));
+}
+
+async function placeOrder(offer) {
+  if (!requireTelegram()) return;
+  const button = $("#order-offer");
+  if (button) { button.disabled = true; button.textContent = "Отправляем заявку…"; }
+  try {
+    await api("/api/market/orders", { method: "POST", body: JSON.stringify({ offerId: offer.id }) });
+    closeModal();
+    toast("Заявка отправлена продавцу.");
+    state.view = "orders";
+    await loadOrders();
+    render();
+  } catch (error) {
+    if (button) { button.disabled = false; button.textContent = "Оставить заявку · " + money(offer.price_rub); }
+    toast(error.message, true);
+  }
+}
+
+function createOfferModal() {
+  if (!requireTelegram()) return;
+  openModal('<div class="modal-head"><h3>Новое предложение</h3><button class="close-btn" id="modal-close">×</button></div>' +
+    '<form id="offer-form"><div class="form-grid">' +
+    '<div class="field full"><label for="offer-title">НАЗВАНИЕ</label><input id="offer-title" name="title" maxlength="70" minlength="5" required placeholder="Например, 1 000 популярности PUBG Mobile"></div>' +
+    '<div class="field"><label for="offer-category">КАТЕГОРИЯ</label><select id="offer-category" name="category"><option value="popularity">Популярность</option><option value="rank">Ранг</option><option value="services">Услуги</option></select></div>' +
+    '<div class="field"><label for="offer-quantity">КОЛИЧЕСТВО</label><input id="offer-quantity" name="quantity" type="number" min="1" max="1000000" value="1000" required></div>' +
+    '<div class="field"><label for="offer-price">ЦЕНА, ₽</label><input id="offer-price" name="priceRub" type="number" min="1" max="1000000" step="1" required placeholder="150"></div>' +
+    '<div class="field"><label for="offer-delivery">СРОК, МИНУТ</label><input id="offer-delivery" name="deliveryMinutes" type="number" min="1" max="10080" value="30" required></div>' +
+    '<div class="field full"><label for="offer-description">УСЛОВИЯ И ОПИСАНИЕ</label><textarea id="offer-description" name="description" minlength="15" maxlength="700" required placeholder="Что именно получает покупатель, как проходит выполнение и какие есть условия?"></textarea><span class="form-hint">Не указывайте пароли, коды доступа или просьбы передать аккаунт.</span></div>' +
+    '<div class="field full"><button class="primary-btn wide" type="submit">Опубликовать предложение</button></div></div></form>');
+  $("#offer-form").addEventListener("submit", publishOffer);
+}
+
+async function publishOffer(event) {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const button = $("button[type=submit]", form);
+  const data = Object.fromEntries(new FormData(form).entries());
+  button.disabled = true;
+  button.textContent = "Публикуем…";
+  try {
+    await api("/api/market/offers", { method: "POST", body: JSON.stringify(data) });
+    closeModal();
+    toast("Предложение опубликовано.");
+    state.view = "market";
+    await loadOffers();
+    render();
+  } catch (error) {
+    button.disabled = false;
+    button.textContent = "Опубликовать предложение";
+    toast(error.message, true);
+  }
+}
+
+async function loadOrders() {
+  if (!requireTelegram()) return;
+  try {
+    const data = await api("/api/market/orders");
+    state.orders = data.orders || [];
+  } catch (error) {
+    toast(error.message, true);
+    state.orders = [];
+  }
+}
+async function loadMyOffers() {
+  if (!requireTelegram()) return;
+  try {
+    const data = await api("/api/market/my-offers");
+    state.myOffers = data.offers || [];
+  } catch (error) {
+    toast(error.message, true);
+    state.myOffers = [];
+  }
+}
+
+function orderCard(order) {
+  const isSeller = Number(order.seller_id) === Number(state.user && state.user.id || state.profile && state.profile.telegram_id);
+  const isBuyer = !isSeller;
+  let actions = "";
+  if (order.status === "pending" && isSeller) actions += '<button class="primary-btn" data-order-action="accept" data-order-id="' + escapeHtml(order.id) + '">Принять</button>';
+  if (order.status === "accepted" && isSeller) actions += '<button class="primary-btn" data-order-action="delivered" data-order-id="' + escapeHtml(order.id) + '">Отметить выполненным</button>';
+  if (order.status === "delivered" && isBuyer) actions += '<button class="primary-btn" data-order-action="complete" data-order-id="' + escapeHtml(order.id) + '">Подтвердить получение</button>';
+  if ((order.status === "pending" || order.status === "accepted") && (isBuyer || isSeller)) actions += '<button class="secondary-btn" data-order-action="cancel" data-order-id="' + escapeHtml(order.id) + '">Отменить</button>';
+  const hasReview = Array.isArray(order.review) && order.review.length > 0;
+  if (order.status === "completed" && isBuyer && !hasReview) actions += '<button class="secondary-btn" data-review-order="' + escapeHtml(order.id) + '">Оставить отзыв</button>';
+  const other = isSeller ? order.buyer : order.seller;
+  const otherLabel = isSeller ? "Покупатель" : "Продавец";
+  const contact = other && other.username ? '<a class="seller-contact" href="https://t.me/' + encodeURIComponent(other.username) + '" target="_blank" rel="noopener">' + otherLabel + ' · @' + escapeHtml(other.username) + ' ↗</a>' : "";
+  return '<article class="order-card"><div class="order-main"><strong>' + escapeHtml(order.title || order.offer && order.offer.title || "Заказ PUBG Mobile") + '</strong>' +
+    '<div class="order-info"><span>' + (isSeller ? "Вы продавец" : "Вы покупатель") + '</span><span>' + escapeHtml(new Date(order.created_at).toLocaleDateString("ru-RU")) + '</span>' + contact + '</div>' +
+    '<span class="order-status ' + escapeHtml(order.status) + '">' + escapeHtml(statusNames[order.status] || order.status) + '</span>' +
+    (actions ? '<div class="order-actions">' + actions + '</div>' : '') +
+    '</div><div class="order-price">' + money(order.price_rub) + '</div></article>';
+}
+
+function ordersScreen() {
+  return '<main class="shell">' + header() +
+    '<section class="page-head"><div><div class="eyebrow">YOUR ACTIVITY</div><h1 class="page-title" style="margin-top:12px">Заказы</h1><p>Заявки, статусы и завершённые сделки.</p></div></section>' +
+    '<section id="orders-list" class="order-list">' +
+    (state.orders.length ? state.orders.map(orderCard).join("") : '<div class="empty-state"><strong>Заказов пока нет</strong>Когда ты отправишь или получишь заявку, она появится здесь.</div>') +
+    '</section>' + footer() + '</main>';
+}
+
+function sellerScreen() {
+  return '<main class="shell">' + header() +
+    '<section class="page-head"><div><div class="eyebrow">SELLER SPACE</div><h1 class="page-title" style="margin-top:12px">Мои предложения</h1><p>Управляй своими объявлениями и добавляй новые.</p></div>' +
+    '<button class="primary-btn" id="new-offer">＋ Разместить</button></section>' +
+    '<section id="my-offers" class="my-offers">' +
+    (state.myOffers.length ? state.myOffers.map(item => '<article class="my-offer"><div class="order-main"><strong>' + escapeHtml(item.title) + '</strong><div class="order-info"><span>' + escapeHtml(categoryNames[item.category] || "Услуга") + '</span><span>' + money(item.price_rub) + '</span><span>' + (item.is_active ? "Опубликовано" : "Скрыто") + '</span></div></div><button class="secondary-btn" data-toggle-offer="' + escapeHtml(item.id) + '" data-active="' + String(item.is_active) + '">' + (item.is_active ? "Скрыть" : "Опубликовать") + '</button></article>').join("") :
+    '<div class="empty-state"><strong>Ты ещё ничего не разместил</strong>Создай первое предложение — например, 1 000 популярности.</div>') +
+    '</section>' +
+    '<div class="disclaimer"><span class="disclaimer-mark">i</span><div><b>Совет продавцу</b>Указывай точную цену, срок и условия. Не проси у покупателей пароль или коды подтверждения.</div></div>' +
+    footer() + '</main>';
+}
+
+function render() {
+  if (state.view === "orders") root.innerHTML = ordersScreen();
+  else if (state.view === "seller") root.innerHTML = sellerScreen();
+  else root.innerHTML = marketScreen();
+  bindCommon();
+  if (state.view === "market") {
+    renderOfferGrid();
+    bindMarket();
+  }
+  if (state.view === "orders") bindOrders();
+  if (state.view === "seller") bindSeller();
+}
+
+function bindCommon() {
+  root.querySelectorAll("[data-view]").forEach(button => button.addEventListener("click", async event => {
+    event.preventDefault();
+    const next = button.dataset.view;
+    if (next !== "market" && !requireTelegram()) return;
+    state.view = next;
+    if (next === "orders") await loadOrders();
+    if (next === "seller") await loadMyOffers();
+    render();
+  }));
+}
+function bindMarket() {
+  const input = $("#search");
+  if (input) input.addEventListener("input", () => {
+    state.query = input.value;
+    const cursor = input.selectionStart;
+    renderOfferGrid();
+    const next = $("#search");
+    if (next) { next.focus(); next.setSelectionRange(cursor, cursor); }
+  });
+  root.querySelectorAll("[data-category]").forEach(button => button.addEventListener("click", () => {
+    state.category = button.dataset.category;
+    render();
+  }));
+}
+function bindOrders() {
+  root.querySelectorAll("[data-order-action]").forEach(button => button.addEventListener("click", () => transitionOrder(button)));
+  root.querySelectorAll("[data-review-order]").forEach(button => button.addEventListener("click", () => openReview(button.dataset.reviewOrder)));
+}
+function bindSeller() {
+  const create = $("#new-offer");
+  if (create) create.addEventListener("click", createOfferModal);
+  root.querySelectorAll("[data-toggle-offer]").forEach(button => button.addEventListener("click", () => toggleOffer(button)));
+}
+async function transitionOrder(button) {
+  const orderId = button.dataset.orderId;
+  button.disabled = true;
+  try {
+    await api("/api/market/orders/" + encodeURIComponent(orderId) + "/action", {
+      method: "POST",
+      body: JSON.stringify({ action: button.dataset.orderAction })
+    });
+    toast("Статус заказа обновлён.");
+    await loadOrders();
+    render();
+  } catch (error) {
+    button.disabled = false;
+    toast(error.message, true);
+  }
+}
+async function toggleOffer(button) {
+  button.disabled = true;
+  try {
+    await api("/api/market/offers/" + encodeURIComponent(button.dataset.toggleOffer), {
+      method: "PATCH",
+      body: JSON.stringify({ isActive: button.dataset.active !== "true" })
+    });
+    await loadMyOffers();
+    await loadOffers();
+    render();
+    toast("Предложение обновлено.");
+  } catch (error) {
+    button.disabled = false;
+    toast(error.message, true);
+  }
+}
+function openReview(orderId) {
+  state.rating = 5;
+  state.reviewOrder = orderId;
+  openModal('<div class="modal-head"><h3>Оценить продавца</h3><button class="close-btn" id="modal-close">×</button></div>' +
+    '<p class="form-hint">Оставить отзыв можно только после подтверждения получения заказа.</p>' +
+    '<div class="star-row" id="rating-stars">' + [1,2,3,4,5].map(n => '<button type="button" class="star-btn ' + (n <= state.rating ? "active" : "") + '" data-rating="' + n + '">★</button>').join("") + '</div>' +
+    '<div class="field" style="margin:14px 0"><label for="review-comment">КОММЕНТАРИЙ · НЕОБЯЗАТЕЛЬНО</label><textarea id="review-comment" maxlength="500" placeholder="Как прошла сделка?"></textarea></div>' +
+    '<button class="primary-btn wide" id="send-review">Отправить отзыв</button>');
+  $("#rating-stars").querySelectorAll("[data-rating]").forEach(button => button.addEventListener("click", () => {
+    state.rating = Number(button.dataset.rating);
+    $("#rating-stars").querySelectorAll("[data-rating]").forEach(star => star.classList.toggle("active", Number(star.dataset.rating) <= state.rating));
+  }));
+  $("#send-review").addEventListener("click", sendReview);
+}
+async function sendReview() {
+  const button = $("#send-review");
+  button.disabled = true;
+  try {
+    await api("/api/market/orders/" + encodeURIComponent(state.reviewOrder) + "/review", {
+      method: "POST",
+      body: JSON.stringify({ rating: state.rating, comment: $("#review-comment").value.trim() })
+    });
+    closeModal();
+    toast("Спасибо за отзыв.");
+    await loadOrders();
+    await loadOffers();
+    render();
+  } catch (error) {
+    button.disabled = false;
+    toast(error.message, true);
+  }
+}
+
+async function loadOffers() {
+  try {
+    const data = await api("/api/market/offers");
+    state.offers = data.offers || [];
+    state.demo = Boolean(data.demo);
+  } catch (error) {
+    state.offers = [];
+    toast(error.message, true);
+  }
+}
+async function boot() {
+  if (tgUser) state.user = tgUser;
+  try {
+    const data = await api("/api/market/offers");
+    state.offers = data.offers || [];
+    state.demo = Boolean(data.demo);
+  } catch (error) {
+    state.offers = [];
+    toast(error.message, true);
+  }
+  if (initData) {
+    try {
+      const data = await api("/api/market/me");
+      state.profile = data.profile;
+      state.user = data.profile || state.user;
+    } catch {}
+  }
+  state.loading = false;
+  render();
+}
+boot();

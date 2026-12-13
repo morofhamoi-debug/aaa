@@ -1,8 +1,11 @@
 {
-  "name": "tapex",
-  "version": "0.1.0",
+  "name": "pubg-mobile-marketplace",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "engines": { "node": ">=22 <23" },
-  "scripts": { "start": "node tapex/server.js", "test": "node --test" }
+  "scripts": {
+    "start": "node tapex/server.js",
+    "test": "node --test"
+  }
 }

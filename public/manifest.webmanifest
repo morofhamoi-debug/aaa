@@ -1,9 +1,10 @@
 {
-  "name": "PRIME BARBERSHOP",
-  "short_name": "PRIME",
+  "name": "DROPZONE — PUBG Mobile Market",
+  "short_name": "DROPZONE",
+  "description": "Маркетплейс услуг PUBG Mobile",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#0a0a0a",
-  "theme_color": "#0a0a0a",
-  "icons": [{ "src": "/assets/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
+  "background_color": "#0b0d0b",
+  "theme_color": "#0b0d0b",
+  "lang": "ru"
 }
