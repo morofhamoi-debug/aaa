@@ -1,0 +1,99 @@
+import test, { before, after } from "node:test";
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import net from "node:net";
+
+let child;
+let baseUrl;
+
+async function freePort() {
+  const server = net.createServer();
+  await new Promise((resolve, reject) => server.listen(0, "127.0.0.1", resolve).once("error", reject));
+  const port = server.address().port;
+  await new Promise(resolve => server.close(resolve));
+  return port;
+}
+
+before(async () => {
+  const port = await freePort();
+  baseUrl = "http://127.0.0.1:" + port;
+  child = spawn(process.execPath, ["tapex/server.js"], {
+    cwd: process.cwd(),
+    env: { ...process.env, PORT: String(port), NODE_ENV: "test", SUPABASE_URL: "", SUPABASE_SERVICE_ROLE_KEY: "", TELEGRAM_BOT_TOKEN: "", TELEGRAM_WEBHOOK_SECRET: "" },
+    stdio: ["ignore", "pipe", "pipe"]
+  });
+  let output = "";
+  child.stdout.on("data", chunk => { output += chunk.toString(); });
+  child.stderr.on("data", chunk => { output += chunk.toString(); });
+  let ready = false;
+  for (let attempt = 0; attempt < 50; attempt++) {
+    if (child.exitCode !== null) throw new Error("Server exited during startup: " + output);
+    try {
+      const response = await fetch(baseUrl + "/api/health");
+      if (response.ok) { ready = true; break; }
+    } catch {}
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
+  if (!ready) throw new Error("Server did not become ready: " + output);
+});
+
+after(async () => {
+  if (child && child.exitCode === null) {
+    child.kill("SIGTERM");
+    await new Promise(resolve => child.once("exit", resolve));
+  }
+});
+
+test("health endpoint responds without exposing configuration secrets", async () => {
+  const response = await fetch(baseUrl + "/api/health");
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { ok: true, service: "dropzone" });
+});
+
+test("homepage and static assets are served with safe headers", async () => {
+  const response = await fetch(baseUrl + "/");
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get("content-security-policy") || "", /default-src 'self'/);
+  assert.equal(response.headers.get("cache-control"), "no-cache");
+  assert.match(await response.text(), /DROPZONE/);
+});
+
+test("public catalog falls back to explicitly marked demo offers without database credentials", async () => {
+  const response = await fetch(baseUrl + "/api/market/offers");
+  assert.equal(response.status, 200);
+  const data = await response.json();
+  assert.equal(data.demo, true);
+  assert.ok(data.offers.length > 0);
+  assert.ok(data.offers.every(offer => offer.demo === true));
+});
+
+test("private marketplace endpoints reject requests without Telegram initData", async () => {
+  const response = await fetch(baseUrl + "/api/market/orders", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ offerId: "00000000-0000-4000-8000-000000000001" })
+  });
+  assert.equal(response.status, 401);
+  assert.equal((await response.json()).error, "TELEGRAM_AUTH_REQUIRED");
+});
+
+test("webhook is closed when a secret is not configured", async () => {
+  const response = await fetch(baseUrl + "/telegram/webhook", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: "{}"
+  });
+  assert.equal(response.status, 503);
+  assert.equal((await response.json()).error, "WEBHOOK_SECRET_NOT_CONFIGURED");
+});
+
+test("static routes reject unsupported methods", async () => {
+  const response = await fetch(baseUrl + "/", { method: "POST" });
+  assert.equal(response.status, 405);
+});
+
+test("path traversal does not expose environment files", async () => {
+  const response = await fetch(baseUrl + "/%2e%2e/.env");
+  assert.notEqual(response.status, 200);
+  assert.doesNotMatch(await response.text(), /SUPABASE_SERVICE_ROLE_KEY/);
+});
