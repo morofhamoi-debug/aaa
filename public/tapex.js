@@ -2,7 +2,7 @@ const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : 
 if (tg) {
   tg.ready();
   tg.expand();
-  try { tg.setHeaderColor("#0b0d0b"); tg.setBackgroundColor("#0b0d0b"); tg.disableVerticalSwipes && tg.disableVerticalSwipes(); } catch {}
+  try { tg.setHeaderColor("#ffffff"); tg.setBackgroundColor("#ffffff"); tg.disableVerticalSwipes && tg.disableVerticalSwipes(); } catch {}
 }
 
 const root = document.getElementById("app");
@@ -27,10 +27,10 @@ const state = {
 const categories = {
   all: "Все предложения",
   popularity: "Популярность",
-  rank: "Ранг",
+  boost: "Буст",
   services: "Услуги"
 };
-const categoryNames = { popularity: "Популярность", rank: "Ранг", services: "Услуги" };
+const categoryNames = { popularity: "Популярность", boost: "Буст", services: "Услуги" };
 const statusNames = { pending: "Ожидает ответа", accepted: "Принят продавцом", delivered: "Ожидает подтверждения", completed: "Завершён", cancelled: "Отменён" };
 const $ = (selector, scope = document) => scope.querySelector(selector);
 const money = value => Number(value || 0).toLocaleString("ru-RU") + " ₽";
@@ -39,7 +39,7 @@ const escapeHtml = value => String(value == null ? "" : value).replace(/[&<>"']/
 const formatQuantity = offer => {
   const count = number(offer.quantity);
   if (offer.category === "popularity") return count + " популярности";
-  if (offer.category === "rank") return "1 услуга";
+  if (offer.category === "boost") return "1 услуга";
   return count + (Number(offer.quantity) === 1 ? " услуга" : " услуг");
 };
 const formatDelivery = mins => {
@@ -99,8 +99,8 @@ function initials(name) {
 function header() {
   const name = userName(state.profile || state.user);
   return '<header class="topbar">' +
-    '<a class="brand" href="#" data-view="market"><span class="brand-mark">D</span><span class="brand-copy"><strong>DROPZONE</strong><small>PUBGM MARKET</small></span></a>' +
-    '<div class="top-actions"><div class="status-pill"><i class="status-dot"></i> PLAYER MARKET</div>' +
+    '<a class="brand" href="#" data-view="market"><span class="brand-mark">D</span><span class="brand-copy"><strong>DROPZONE</strong></span></a>' +
+    '<div class="top-actions">' +
     '<div class="user-pill"><span class="user-avatar">' + initials(name) + '</span><span>' + escapeHtml(name) + '</span></div>' +
     '<div class="nav">' +
       '<button class="' + (state.view === "market" ? "active" : "") + '" data-view="market">Маркет</button>' +
@@ -110,12 +110,10 @@ function header() {
 }
 
 function footer() {
-  return '<footer class="footer"><span>DROPZONE · PUBG MOBILE MARKET</span><span>НЕ ОФИЦИАЛЬНЫЙ СЕРВИС PUBG</span></footer>' +
-    '<div class="footer-note">Площадка не связана с KRAFTON или Level Infinite. Не передавайте продавцам пароль и коды входа от аккаунта.</div>' +
-    '<nav class="mobile-nav">' +
-      '<button class="' + (state.view === "market" ? "active" : "") + '" data-view="market"><span>⌕</span>Маркет</button>' +
-      '<button class="' + (state.view === "orders" ? "active" : "") + '" data-view="orders"><span>▤</span>Заказы</button>' +
-      '<button class="' + (state.view === "seller" ? "active" : "") + '" data-view="seller"><span>＋</span>Продавать</button>' +
+  return '<nav class="mobile-nav">' +
+    '<button class="' + (state.view === "market" ? "active" : "") + '" data-view="market"><span>⌕</span>Маркет</button>' +
+    '<button class="' + (state.view === "orders" ? "active" : "") + '" data-view="orders"><span>▤</span>Заказы</button>' +
+    '<button class="' + (state.view === "seller" ? "active" : "") + '" data-view="seller"><span>＋</span>Продавать</button>' +
     '</nav>';
 }
 
@@ -145,15 +143,10 @@ function filteredOffers() {
 
 function marketScreen() {
   return '<main class="shell">' + header() +
-    '<section class="hero"><div><div class="eyebrow">MARKETPLACE FOR PLAYERS</div>' +
-    '<h1>Покупай и продавай<br><span>в PUBG Mobile.</span></h1>' +
-    '<p>Популярность, помощь с рангом и игровые услуги. Сравнивай предложения, проверяй отзывы и выбирай продавца.</p></div>' +
-    '<aside class="hero-side"><small>ПРОСТОЙ РЫНОК</small><strong>Без лишнего шума.</strong><p>Один каталог. Понятная цена. Профиль продавца и история заказов.</p></aside></section>' +
     '<section><div class="market-head"><h2>Предложения</h2><span class="result-count" id="result-count"></span></div>' +
     '<div class="toolbar"><label class="search-wrap"><span class="search-icon">⌕</span><input id="search" type="search" placeholder="Найти услугу или количество…" value="' + escapeHtml(state.query) + '"></label>' +
     '<div class="filter-chips">' + Object.keys(categories).map(key => '<button class="chip ' + (state.category === key ? "active" : "") + '" data-category="' + key + '">' + categories[key] + '</button>').join("") + '</div></div>' +
     '<div id="offer-grid" class="offer-grid"></div></section>' +
-    '<div class="disclaimer"><span class="disclaimer-mark">↗</span><div><b>Как проходят сделки</b>На старте площадка собирает заявки и отзывы, но не принимает оплату и не работает как гарант. Условия и расчёт стороны согласуют напрямую. Не передавайте данные входа от аккаунта.</div></div>' +
     footer() + '</main>';
 }
 
@@ -247,8 +240,8 @@ function createOfferModal() {
   if (!requireTelegram()) return;
   openModal('<div class="modal-head"><h3>Новое предложение</h3><button class="close-btn" id="modal-close">×</button></div>' +
     '<form id="offer-form"><div class="form-grid">' +
-    '<div class="field full"><label for="offer-title">НАЗВАНИЕ</label><input id="offer-title" name="title" maxlength="70" minlength="5" required placeholder="Например, 1 000 популярности PUBG Mobile"></div>' +
-    '<div class="field"><label for="offer-category">КАТЕГОРИЯ</label><select id="offer-category" name="category"><option value="popularity">Популярность</option><option value="rank">Ранг</option><option value="services">Услуги</option></select></div>' +
+    '<div class="field full"><label for="offer-title">НАЗВАНИЕ</label><input id="offer-title" name="title" maxlength="70" minlength="5" required placeholder="Например, Буст в PUBG Mobile"></div>' +
+    '<div class="field"><label for="offer-category">КАТЕГОРИЯ</label><select id="offer-category" name="category"><option value="popularity">Популярность</option><option value="boost">Буст</option><option value="services">Услуги</option></select></div>' +
     '<div class="field"><label for="offer-quantity">КОЛИЧЕСТВО</label><input id="offer-quantity" name="quantity" type="number" min="1" max="1000000" value="1000" required></div>' +
     '<div class="field"><label for="offer-price">ЦЕНА, ₽</label><input id="offer-price" name="priceRub" type="number" min="1" max="1000000" step="1" required placeholder="150"></div>' +
     '<div class="field"><label for="offer-delivery">СРОК, МИНУТ</label><input id="offer-delivery" name="deliveryMinutes" type="number" min="1" max="10080" value="30" required></div>' +
