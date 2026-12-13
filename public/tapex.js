@@ -165,7 +165,7 @@ function renderOfferGrid() {
   grid.innerHTML = list.length
     ? list.map(offerCard).join("")
     : '<div class="empty-state"><strong>Пока нет таких предложений</strong>Измени категорию или поисковый запрос.</div>';
-  grid.querySelectorAll("[data-open-offer]").forEach(node => {
+  grid.querySelectorAll(".offer-card").forEach(node => {
     node.addEventListener("click", event => {
       event.stopPropagation();
       const offer = state.offers.find(item => String(item.id) === String(node.dataset.openOffer));
