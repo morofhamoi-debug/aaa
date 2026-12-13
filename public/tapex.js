@@ -270,7 +270,7 @@ function createOfferModal() {
   openModal('<div class="modal-head"><h3>Новое предложение</h3><button class="close-btn" id="modal-close">×</button></div>' +
     '<form id="offer-form"><div class="form-grid">' +
     '<div class="field full"><label for="offer-title">НАЗВАНИЕ</label><input id="offer-title" name="title" maxlength="70" minlength="5" required placeholder="Например, Буст в PUBG Mobile"></div>' +
-    '<div class="field"><label for="offer-category">КАТЕГОРИЯ</label><select id="offer-category" name="category"><option value="popularity">Популярность</option><option value="boost">Буст</option><option value="services">Услуги</option></select></div>' +
+    '<div class="field"><label for="offer-category">КАТЕГОРИЯ</label><select id="offer-category" name="category"><option value="popularity">Популярность</option><option value="boost">Буст</option><option value="services">Услуги</option></select><span class="form-hint">Не размещайте услуги прокачки или игру с чужого аккаунта: правила PUBG MOBILE запрещают leveling-сервисы и доступ к чужим аккаунтам.</span></div>' +
     '<div class="field"><label for="offer-quantity">КОЛИЧЕСТВО</label><input id="offer-quantity" name="quantity" type="number" min="1" max="1000000" value="1000" required></div>' +
     '<div class="field"><label for="offer-price">ЦЕНА, ₽</label><input id="offer-price" name="priceRub" type="number" min="1" max="1000000" step="1" required placeholder="150"></div>' +
     '<div class="field"><label for="offer-delivery">СРОК, МИНУТ</label><input id="offer-delivery" name="deliveryMinutes" type="number" min="1" max="10080" value="30" required></div>' +
