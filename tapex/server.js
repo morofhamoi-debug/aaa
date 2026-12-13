@@ -96,6 +96,7 @@ async function db(resource, method = "GET", payload) {
   if (!DATABASE_READY) throw new Error("DATABASE_NOT_CONFIGURED");
   const response = await fetch(SUPABASE_URL + "/rest/v1/" + resource, {
     method,
+    signal: AbortSignal.timeout(10000),
     headers: {
       apikey: SUPABASE_KEY,
       Authorization: "Bearer " + SUPABASE_KEY,
@@ -215,6 +216,29 @@ function validateOffer(input) {
   return { title, description, category, quantity, price, delivery };
 }
 
+
+const ADMIN_IDS = new Set(String(process.env.ADMIN_TELEGRAM_IDS || "").split(",").map(x => x.trim()).filter(Boolean));
+const rateBuckets = new Map();
+function isAdmin(account) { return Boolean(account && ADMIN_IDS.has(String(account.id))); }
+function validTelegramId(value) { const n = Number(value); return Number.isSafeInteger(n) && n > 0; }
+function rateLimit(req, res) {
+  const now = Date.now(), ip = String(req.headers["x-forwarded-for"] || req.socket.remoteAddress || "unknown").split(",")[0].trim();
+  let bucket = rateBuckets.get(ip);
+  if (!bucket || now - bucket.start > 60000) bucket = { start:now, count:0 };
+  bucket.count++; rateBuckets.set(ip, bucket);
+  if (rateBuckets.size > 3000) for (const [key,value] of rateBuckets) if (now-value.start>60000) rateBuckets.delete(key);
+  if (bucket.count > 90) { sendJson(res,429,{error:"RATE_LIMITED",message:"Слишком много запросов. Попробуйте через минуту."},{"Retry-After":"60"}); return false; }
+  return true;
+}
+async function sellerStats(telegramId) {
+  const id=encodeURIComponent(telegramId);
+  const [offers,orders]=await Promise.all([
+    db("pubg_offers?select=id,is_active&seller_id=eq."+id+"&limit=1000"),
+    db("pubg_orders?select=id,status&seller_id=eq."+id+"&limit=2000")
+  ]);
+  const completed=(orders||[]).filter(x=>x.status==="completed").length;
+  return {activeOffers:(offers||[]).filter(x=>x.is_active).length,totalOrders:(orders||[]).length,completedOrders:completed,completionRate:orders&&orders.length?Math.round(completed/orders.length*100):0};
+}
 async function marketRoute(req, res, url) {
   const pathName = url.pathname;
 
@@ -242,8 +266,73 @@ async function marketRoute(req, res, url) {
   if (!DATABASE_READY) return sendJson(res, 503, { error: "DATABASE_NOT_CONFIGURED", message: "Для заказов и публикаций нужно подключить Supabase." });
 
   if (pathName === "/api/market/me" && req.method === "GET") {
-    const profile = await ensureProfile(account);
-    return sendJson(res, 200, { profile });
+    const profile=await ensureProfile(account);
+    return sendJson(res,200,{profile,stats:await sellerStats(account.id),isAdmin:isAdmin(account)});
+  }
+  if (pathName === "/api/market/favorites" && req.method === "GET") {
+    const rows=await db("pubg_favorites?select=offer_id&user_id=eq."+encodeURIComponent(account.id)+"&order=created_at.desc&limit=500");
+    return sendJson(res,200,{favorites:(rows||[]).map(x=>x.offer_id)});
+  }
+  if (pathName === "/api/market/favorites" && req.method === "POST") {
+    const input=await readBody(req);
+    if(!input||!validUuid(input.offerId)) return sendJson(res,400,{error:"INVALID_OFFER"});
+    const q="pubg_favorites?select=offer_id&user_id=eq."+encodeURIComponent(account.id)+"&offer_id=eq."+encodeURIComponent(input.offerId)+"&limit=1";
+    if(!(await db(q)).length) await db("pubg_favorites","POST",{user_id:Number(account.id),offer_id:input.offerId});
+    return sendJson(res,200,{saved:true});
+  }
+  const favoriteMatch=pathName.match(/^\/api\/market\/favorites\/([0-9a-f-]+)$/i);
+  if(favoriteMatch&&req.method==="DELETE"){
+    if(!validUuid(favoriteMatch[1])) return sendJson(res,400,{error:"INVALID_OFFER"});
+    await db("pubg_favorites?user_id=eq."+encodeURIComponent(account.id)+"&offer_id=eq."+encodeURIComponent(favoriteMatch[1]),"DELETE");
+    return sendJson(res,200,{saved:false});
+  }
+  if(pathName==="/api/market/seller/stats"&&req.method==="GET") return sendJson(res,200,{stats:await sellerStats(account.id)});
+
+  const sellerMatch=pathName.match(/^\/api\/market\/sellers\/([0-9]+)$/);
+  if(sellerMatch&&req.method==="GET"){
+    const sellerId=Number(sellerMatch[1]);
+    if(!validTelegramId(sellerId)) return sendJson(res,400,{error:"INVALID_SELLER"});
+    const profiles=await db("pubg_profiles?select=telegram_id,username,first_name,rating,rating_count,is_verified,created_at&telegram_id=eq."+encodeURIComponent(sellerId)+"&limit=1");
+    if(!profiles.length) return sendJson(res,404,{error:"SELLER_NOT_FOUND"});
+    const [stats,reviews,offers]=await Promise.all([
+      sellerStats(sellerId),
+      db("pubg_reviews?select=rating,comment,created_at,buyer:pubg_profiles!pubg_reviews_buyer_id_fkey(first_name)&seller_id=eq."+encodeURIComponent(sellerId)+"&order=created_at.desc&limit=10"),
+      db("pubg_offers?select=id,title,category,price_rub,delivery_minutes&seller_id=eq."+encodeURIComponent(sellerId)+"&is_active=eq.true&order=created_at.desc&limit=10")
+    ]);
+    return sendJson(res,200,{profile:profiles[0],stats,reviews:reviews||[],offers:offers||[]});
+  }
+  if(pathName==="/api/market/reports"&&req.method==="POST"){
+    const input=await readBody(req), reasons=["fraud","fake","prohibited","account_access","other"];
+    if(!input||!reasons.includes(input.reason)) return sendJson(res,400,{error:"INVALID_REPORT_REASON"});
+    const details=String(input.details||"").trim();
+    if(details.length>500) return sendJson(res,400,{error:"REPORT_TOO_LONG"});
+    const rows=await db("pubg_reports","POST",{reporter_id:Number(account.id),offer_id:validUuid(input.offerId)?input.offerId:null,reported_seller_id:validTelegramId(input.sellerId)?Number(input.sellerId):null,reason:input.reason,details});
+    return sendJson(res,201,{report:rows[0]});
+  }
+  if(pathName.startsWith("/api/market/admin/")){
+    if(!isAdmin(account)) return sendJson(res,403,{error:"ADMIN_REQUIRED",message:"Нет доступа к модерации."});
+    if(pathName==="/api/market/admin/reports"&&req.method==="GET"){
+      const rows=await db("pubg_reports?select=*,offer:pubg_offers(title),reporter:pubg_profiles!pubg_reports_reporter_id_fkey(first_name,username),seller:pubg_profiles!pubg_reports_reported_seller_id_fkey(telegram_id,first_name,username)&order=created_at.desc&limit=100");
+      return sendJson(res,200,{reports:rows||[]});
+    }
+    const reportMatch=pathName.match(/^\/api\/market\/admin\/reports\/([0-9a-f-]+)$/i);
+    if(reportMatch&&req.method==="PATCH"){
+      if(!validUuid(reportMatch[1])) return sendJson(res,400,{error:"INVALID_ID"});
+      const input=await readBody(req);
+      if(!["reviewed","actioned","dismissed"].includes(input.status)) return sendJson(res,400,{error:"INVALID_REPORT_STATUS"});
+      const rows=await db("pubg_reports?id=eq."+encodeURIComponent(reportMatch[1]),"PATCH",{status:input.status,reviewed_at:new Date().toISOString(),reviewed_by:Number(account.id)});
+      if(!rows.length) return sendJson(res,404,{error:"REPORT_NOT_FOUND"});
+      return sendJson(res,200,{report:rows[0]});
+    }
+    const verifyMatch=pathName.match(/^\/api\/market\/admin\/sellers\/([0-9]+)\/verification$/);
+    if(verifyMatch&&req.method==="PATCH"){
+      const input=await readBody(req), sellerId=Number(verifyMatch[1]);
+      if(!validTelegramId(sellerId)||!input||typeof input.verified!=="boolean") return sendJson(res,400,{error:"INVALID_STATUS"});
+      const rows=await db("pubg_profiles?telegram_id=eq."+encodeURIComponent(sellerId),"PATCH",{is_verified:input.verified,updated_at:new Date().toISOString()});
+      if(!rows.length) return sendJson(res,404,{error:"SELLER_NOT_FOUND"});
+      return sendJson(res,200,{profile:rows[0]});
+    }
+    return sendJson(res,404,{error:"NOT_FOUND"});
   }
 
   if (pathName === "/api/market/offers" && req.method === "POST") {
@@ -288,7 +377,7 @@ async function marketRoute(req, res, url) {
 
   if (pathName === "/api/market/orders" && req.method === "GET") {
     const id = encodeURIComponent(account.id);
-    const select = "select=*,offer:pubg_offers(title,category,quantity,price_rub),buyer:pubg_profiles!pubg_orders_buyer_id_fkey(telegram_id,username,first_name),seller:pubg_profiles!pubg_orders_seller_id_fkey(telegram_id,username,first_name),review:pubg_reviews!pubg_reviews_order_id_fkey(id)";
+    const select = "select=*,offer:pubg_offers(title,category,quantity,price_rub),buyer:pubg_profiles!pubg_orders_buyer_id_fkey(telegram_id,username,first_name),seller:pubg_profiles!pubg_orders_seller_id_fkey(telegram_id,username,first_name),review:pubg_reviews!pubg_reviews_order_id_fkey(id),events:pubg_order_events(status,note,created_at,actor_id)";
     const [buyerOrders, sellerOrders] = await Promise.all([
       db("pubg_orders?" + select + "&buyer_id=eq." + id + "&order=created_at.desc&limit=50"),
       db("pubg_orders?" + select + "&seller_id=eq." + id + "&order=created_at.desc&limit=50")
@@ -384,25 +473,20 @@ async function staticRoute(req, res, pathname) {
   const body = await fs.readFile(file);
   res.writeHead(200, {
     "Content-Type": mime(file),
-    "Cache-Control": file.endsWith("index.html") ? "no-cache" : "public, max-age=3600",
-    "X-Content-Type-Options": "nosniff",
-    "Referrer-Policy": "strict-origin-when-cross-origin"
+    "Cache-Control":"no-cache",
+    "X-Content-Type-Options":"nosniff",
+    "Referrer-Policy":"strict-origin-when-cross-origin",
+    "Content-Security-Policy":"default-src 'self'; script-src 'self' https://telegram.org; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https://api.telegram.org; frame-ancestors https://web.telegram.org https://*.telegram.org"
   });
   res.end(body);
 }
 
 async function route(req, res) {
   const url = new URL(req.url, "http://localhost");
-  if (url.pathname === "/api/health" && req.method === "GET") {
-    return sendJson(res, 200, {
-      ok: true,
-      service: "pubg-mobile-marketplace",
-      databaseConfigured: DATABASE_READY,
-      telegramConfigured: Boolean(BOT_TOKEN)
-    });
-  }
+  if(url.pathname==="/api/health"&&req.method==="GET") return sendJson(res,200,{ok:true,service:"dropzone"});
   if (url.pathname === "/telegram/webhook" && req.method === "POST") {
-    if (WEBHOOK_SECRET && req.headers["x-telegram-bot-api-secret-token"] !== WEBHOOK_SECRET) {
+    if (!WEBHOOK_SECRET) return sendJson(res,503,{error:"WEBHOOK_SECRET_NOT_CONFIGURED"});
+    if (req.headers["x-telegram-bot-api-secret-token"] !== WEBHOOK_SECRET) {
       return sendJson(res, 401, { error: "INVALID_WEBHOOK_SECRET" });
     }
     const update = await readBody(req);
@@ -413,8 +497,9 @@ async function route(req, res) {
     }
     return sendJson(res, 200, { ok: true });
   }
-  if (url.pathname.startsWith("/api/market/")) return marketRoute(req, res, url);
-  return staticRoute(req, res, url.pathname);
+  if(url.pathname.startsWith("/api/market/")) { if(!rateLimit(req,res)) return; return marketRoute(req,res,url); }
+  if(req.method!=="GET"&&req.method!=="HEAD") return sendJson(res,405,{error:"METHOD_NOT_ALLOWED"},{Allow:"GET, HEAD"});
+  return staticRoute(req,res,url.pathname);
 }
 
 http.createServer((req, res) => {
@@ -427,7 +512,8 @@ http.createServer((req, res) => {
     else if (error.message.includes("NOT_FOUND")) status = 404;
     else if (error.message.includes("INVALID_ORDER_TRANSITION") || error.message.includes("ORDER_") || error.message.includes("SELF_ORDER")) status = 409;
     else if (error.message.includes("INVALID_") || error.message.includes("must") || error.message.includes("должно") || error.message.includes("Укажите") || error.message.includes("Выберите")) status = 400;
-    sendJson(res, status, { error: error.message, message: error.message });
+    const message=status>=500?"Не удалось выполнить запрос. Попробуйте позже.":error.message;
+    sendJson(res,status,{error:status>=500?"INTERNAL_ERROR":error.message,message});
   });
 }).listen(PORT, () => {
   console.log("PUBG Mobile Market listening on port " + PORT);
