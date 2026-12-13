@@ -21,6 +21,8 @@ const PORT = Number(process.env.PORT || 3000);
 const SUPABASE_URL = (process.env.SUPABASE_URL || "").replace(/\/+$/, "");
 const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
 const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || "";
+const WEBHOOK_SECRET = process.env.TELEGRAM_WEBHOOK_SECRET || "";
+const APP_URL = (process.env.TELEGRAM_WEBAPP_URL || process.env.PUBLIC_BASE_URL || "").replace(/\/+$/, "");
 const DATABASE_READY = Boolean(SUPABASE_URL && SUPABASE_KEY);
 
 const DEMO_OFFERS = [
@@ -156,6 +158,27 @@ async function ensureProfile(account) {
     p_telegram_id: Number(account.id),
     p_username: account.username || null,
     p_first_name: account.first_name || "Игрок"
+  });
+}
+
+async function handleTelegramUpdate(update) {
+  const message = update && update.message;
+  if (!message || !message.chat || !message.text) return;
+  const command = message.text.trim().split(/\s+/)[0].split("@")[0];
+  if (command !== "/start" && command !== "/help") return;
+  const payload = {
+    chat_id: message.chat.id,
+    text: "Добро пожаловать в DROPZONE — маркетплейс услуг PUBG Mobile. Здесь можно найти предложение, оставить заявку или разместить своё."
+  };
+  if (APP_URL) {
+    payload.reply_markup = {
+      inline_keyboard: [[{ text: "Открыть DROPZONE", web_app: { url: APP_URL } }]]
+    };
+  }
+  await fetch("https://api.telegram.org/bot" + BOT_TOKEN + "/sendMessage", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload)
   });
 }
 
@@ -377,6 +400,18 @@ async function route(req, res) {
       databaseConfigured: DATABASE_READY,
       telegramConfigured: Boolean(BOT_TOKEN)
     });
+  }
+  if (url.pathname === "/telegram/webhook" && req.method === "POST") {
+    if (WEBHOOK_SECRET && req.headers["x-telegram-bot-api-secret-token"] !== WEBHOOK_SECRET) {
+      return sendJson(res, 401, { error: "INVALID_WEBHOOK_SECRET" });
+    }
+    const update = await readBody(req);
+    try {
+      await handleTelegramUpdate(update);
+    } catch (error) {
+      console.error("Telegram update failed:", error.message);
+    }
+    return sendJson(res, 200, { ok: true });
   }
   if (url.pathname.startsWith("/api/market/")) return marketRoute(req, res, url);
   return staticRoute(req, res, url.pathname);

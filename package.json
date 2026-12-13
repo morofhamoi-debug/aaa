@@ -6,6 +6,7 @@
   "engines": { "node": ">=22 <23" },
   "scripts": {
     "start": "node tapex/server.js",
+    "set-webhook": "node scripts/set-webhook.js",
     "test": "node --test"
   }
 }
