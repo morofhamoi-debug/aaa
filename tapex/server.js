@@ -245,7 +245,7 @@ async function marketRoute(req, res, url) {
   if (pathName === "/api/market/offers" && req.method === "GET") {
     if (!DATABASE_READY) return sendJson(res, 200, { offers: DEMO_OFFERS, demo: true, databaseConfigured: false });
     const offers = await db(
-      "pubg_offers?select=*,seller:pubg_profiles!pubg_offers_seller_id_fkey(telegram_id,username,first_name,rating,rating_count)&is_active=eq.true&order=created_at.desc&limit=100"
+      "pubg_offers?select=*,seller:pubg_profiles!pubg_offers_seller_id_fkey(telegram_id,username,first_name,rating,rating_count,is_verified)&is_active=eq.true&order=created_at.desc&limit=100"
     );
     return sendJson(res, 200, { offers: offers || [], demo: false, databaseConfigured: true });
   }
@@ -259,6 +259,20 @@ async function marketRoute(req, res, url) {
       encodeURIComponent(reviewsMatch[1]) + "&order=created_at.desc&limit=20"
     );
     return sendJson(res, 200, { reviews: reviews || [] });
+  }
+
+  const sellerMatch=pathName.match(/^\/api\/market\/sellers\/([0-9]+)$/);
+  if(sellerMatch&&req.method==="GET"){
+    const sellerId=Number(sellerMatch[1]);
+    if(!validTelegramId(sellerId)) return sendJson(res,400,{error:"INVALID_SELLER"});
+    const profiles=await db("pubg_profiles?select=telegram_id,username,first_name,rating,rating_count,is_verified,created_at&telegram_id=eq."+encodeURIComponent(sellerId)+"&limit=1");
+    if(!profiles.length) return sendJson(res,404,{error:"SELLER_NOT_FOUND"});
+    const [stats,reviews,offers]=await Promise.all([
+      sellerStats(sellerId),
+      db("pubg_reviews?select=rating,comment,created_at,buyer:pubg_profiles!pubg_reviews_buyer_id_fkey(first_name)&seller_id=eq."+encodeURIComponent(sellerId)+"&order=created_at.desc&limit=10"),
+      db("pubg_offers?select=id,title,category,price_rub,delivery_minutes&seller_id=eq."+encodeURIComponent(sellerId)+"&is_active=eq.true&order=created_at.desc&limit=10")
+    ]);
+    return sendJson(res,200,{profile:profiles[0],stats,reviews:reviews||[],offers:offers||[]});
   }
 
   const account = authenticated(req, res);
@@ -288,19 +302,6 @@ async function marketRoute(req, res, url) {
   }
   if(pathName==="/api/market/seller/stats"&&req.method==="GET") return sendJson(res,200,{stats:await sellerStats(account.id)});
 
-  const sellerMatch=pathName.match(/^\/api\/market\/sellers\/([0-9]+)$/);
-  if(sellerMatch&&req.method==="GET"){
-    const sellerId=Number(sellerMatch[1]);
-    if(!validTelegramId(sellerId)) return sendJson(res,400,{error:"INVALID_SELLER"});
-    const profiles=await db("pubg_profiles?select=telegram_id,username,first_name,rating,rating_count,is_verified,created_at&telegram_id=eq."+encodeURIComponent(sellerId)+"&limit=1");
-    if(!profiles.length) return sendJson(res,404,{error:"SELLER_NOT_FOUND"});
-    const [stats,reviews,offers]=await Promise.all([
-      sellerStats(sellerId),
-      db("pubg_reviews?select=rating,comment,created_at,buyer:pubg_profiles!pubg_reviews_buyer_id_fkey(first_name)&seller_id=eq."+encodeURIComponent(sellerId)+"&order=created_at.desc&limit=10"),
-      db("pubg_offers?select=id,title,category,price_rub,delivery_minutes&seller_id=eq."+encodeURIComponent(sellerId)+"&is_active=eq.true&order=created_at.desc&limit=10")
-    ]);
-    return sendJson(res,200,{profile:profiles[0],stats,reviews:reviews||[],offers:offers||[]});
-  }
   if(pathName==="/api/market/reports"&&req.method==="POST"){
     const input=await readBody(req), reasons=["fraud","fake","prohibited","account_access","other"];
     if(!input||!reasons.includes(input.reason)) return sendJson(res,400,{error:"INVALID_REPORT_REASON"});
@@ -323,6 +324,15 @@ async function marketRoute(req, res, url) {
       const rows=await db("pubg_reports?id=eq."+encodeURIComponent(reportMatch[1]),"PATCH",{status:input.status,reviewed_at:new Date().toISOString(),reviewed_by:Number(account.id)});
       if(!rows.length) return sendJson(res,404,{error:"REPORT_NOT_FOUND"});
       return sendJson(res,200,{report:rows[0]});
+    }
+    const adminOfferMatch=pathName.match(/^\/api\/market\/admin\/offers\/([0-9a-f-]+)$/i);
+    if(adminOfferMatch&&req.method==="PATCH"){
+      if(!validUuid(adminOfferMatch[1])) return sendJson(res,400,{error:"INVALID_ID"});
+      const input=await readBody(req);
+      if(!input||typeof input.isActive!=="boolean") return sendJson(res,400,{error:"INVALID_STATUS"});
+      const rows=await db("pubg_offers?id=eq."+encodeURIComponent(adminOfferMatch[1]),"PATCH",{is_active:input.isActive,updated_at:new Date().toISOString()});
+      if(!rows.length) return sendJson(res,404,{error:"OFFER_NOT_FOUND"});
+      return sendJson(res,200,{offer:rows[0]});
     }
     const verifyMatch=pathName.match(/^\/api\/market\/admin\/sellers\/([0-9]+)\/verification$/);
     if(verifyMatch&&req.method==="PATCH"){
