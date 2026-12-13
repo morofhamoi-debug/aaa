@@ -136,7 +136,7 @@ function offerCard(offer) {
   return '<article class="offer-card" data-open-offer="' + escapeHtml(offer.id) + '">' +
     '<div class="card-top"><span class="category-label">' + escapeHtml(categoryNames[offer.category] || "Предложение") + '</span><div class="card-tools">' +
     (offer.demo || state.demo ? '<span class="demo-label">ПРИМЕР</span>' : '') +
-    '<button class="icon-action ' + (saved?"selected":"") + '" type="button" data-favorite-id="' + escapeHtml(offer.id) + '" aria-label="Избранное">' + (saved?"♥":"♡") + '</button>' +
+    '<button class="icon-action ' + (saved?"selected":"") + '" type="button" data-favorite-id="' + escapeHtml(offer.id) + '" aria-label="Избранное" ' + (offer.demo || state.demo ? 'disabled' : '') + '>' + (saved?"♥":"♡") + '</button>' +
     '<button class="icon-action ' + (compared?"selected":"") + '" type="button" data-compare-id="' + escapeHtml(offer.id) + '" aria-label="Сравнить">⇄</button></div></div>' +
     '<h3>' + escapeHtml(offer.title) + '</h3>' +
     '<div class="card-quantity">' + escapeHtml(formatQuantity(offer)) + ' · до ' + escapeHtml(formatDelivery(offer.delivery_minutes)) + '</div>' +
@@ -233,7 +233,7 @@ async function openOffer(offer) {
     '<div class="seller-line"><span class="seller-avatar">' + initials(sellerName) + '</span><span class="seller-meta"><span>' + escapeHtml(sellerName) + '</span>' +
     '<small>' + (Number(seller.rating_count) ? '<span class="rating">★ ' + Number(seller.rating).toFixed(2) + '</span> · ' + number(seller.rating_count) + ' отзывов' : 'Новый продавец') + '</small></span></div>' +
     '<div style="margin:9px 0 18px">' + contact + '</div>' +
-    '<div class="seller-profile-actions"><button class="secondary-btn" id="seller-profile-open" type="button">Профиль продавца</button><button class="secondary-btn" id="report-offer" type="button">Пожаловаться</button><button class="secondary-btn" id="modal-favorite" type="button">' + (state.favorites.includes(String(offer.id))?"Убрать из избранного":"В избранное") + '</button><button class="secondary-btn" id="modal-compare" type="button">Сравнить</button></div>' +
+    '<div class="seller-profile-actions">' + (seller.telegram_id ? '<button class="secondary-btn" id="seller-profile-open" type="button">Профиль продавца</button>' : '') + (!offer.demo && !state.demo ? '<button class="secondary-btn" id="report-offer" type="button">Пожаловаться</button>' : '') + '<button class="secondary-btn" id="modal-favorite" type="button" ' + (offer.demo || state.demo ? 'disabled' : '') + '>' + (state.favorites.includes(String(offer.id))?"Убрать из избранного":"В избранное") + '</button><button class="secondary-btn" id="modal-compare" type="button">Сравнить</button></div>' +
     '<div class="modal-head"><h3>Отзывы</h3></div><div class="review-list">' + reviewHtml + '</div>' + buyButton);
   const button=$("#order-offer");
   if(button) button.addEventListener("click",()=>placeOrder(offer));
