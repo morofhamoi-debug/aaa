@@ -123,6 +123,7 @@ function footer() {
     '<button class="' + (state.view === "orders" ? "active" : "") + '" data-view="orders"><span>▤</span>Заказы</button>' +
     '<button class="' + (state.view === "seller" ? "active" : "") + '" data-view="seller"><span>＋</span>Продавать</button>' +
     '<button class="' + (state.view === "favorites" ? "active" : "") + '" data-view="favorites"><span>♡</span>Избранное</button>' +
+    (state.isAdmin ? '<button class="' + (state.view === "admin" ? "active" : "") + '" data-view="admin"><span>⚑</span>Модерация</button>' : '') +
     '</nav>';
 }
 
