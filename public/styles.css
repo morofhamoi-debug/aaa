@@ -124,3 +124,83 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 @media(max-width:850px){.shell{padding-left:20px;padding-right:20px}.topbar{margin:0 -20px;padding:0 20px}.hero{grid-template-columns:1fr;gap:24px;padding-top:52px}.hero-side{max-width:470px}.offer-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:600px){.shell{padding:0 15px calc(92px + env(safe-area-inset-bottom))}.topbar{height:66px;margin:0 -15px;padding:0 15px}.status-pill{display:none}.brand-copy small{font-size:7px}.brand-copy strong{font-size:13px}.top-actions{gap:6px}.user-pill{padding:5px 9px 5px 5px;font-size:10px}.nav{display:none}.hero{padding:43px 0 31px;gap:17px}.hero h1{font-size:42px;letter-spacing:-2.5px;margin:16px 0 12px}.hero p{font-size:12px}.hero-side{padding:16px}.market-head h2,.page-title{font-size:19px}.toolbar{grid-template-columns:1fr;gap:11px}.filter-chips{flex-wrap:nowrap;overflow-x:auto;padding-bottom:3px}.chip{padding:9px 12px}.offer-grid{grid-template-columns:1fr;gap:9px}.offer-card{min-height:0;padding:15px}.offer-card h3{margin:15px 0 6px;font-size:15px}.card-quantity{margin-bottom:11px}.page-head{padding:34px 0 18px;align-items:start;flex-direction:column}.order-card,.my-offer{align-items:flex-start;flex-direction:column}.order-actions{width:100%}.order-actions button{flex:1}.order-price{font-size:16px}.modal-backdrop{align-items:flex-end;padding:0}.modal{width:100%;max-height:92vh;border-radius:20px 20px 0 0;padding:20px 17px calc(20px + env(safe-area-inset-bottom));border-bottom:0}.detail-title{font-size:23px}.detail-facts{gap:6px}.fact{padding:10px 8px}.fact b{font-size:11px}.mobile-nav{position:fixed;z-index:30;bottom:0;left:0;right:0;display:grid;grid-template-columns:repeat(3,1fr);padding:8px 12px calc(8px + env(safe-area-inset-bottom));background:#0d100dec;border-top:1px solid var(--line);backdrop-filter:blur(18px)}.mobile-nav button{border:0;background:transparent;color:var(--muted);font-size:9px;padding:7px 2px;display:grid;gap:4px;justify-items:center}.mobile-nav button span{font-size:17px}.mobile-nav button.active{color:var(--accent)}.footer{margin-top:20px}.form-grid{grid-template-columns:1fr}.field.full{grid-column:auto}.toast{bottom:calc(80px + env(safe-area-inset-bottom))}}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
+
+
+/* DROPZONE light interface */
+:root{
+  color-scheme:light;
+  --bg:#ffffff;
+  --panel:#ffffff;
+  --panel-2:#f7f8fa;
+  --line:#e7e9ee;
+  --text:#17191f;
+  --muted:#737b89;
+  --soft:#4b5563;
+  --accent:#2764e7;
+  --accent-ink:#ffffff;
+  --danger:#dc3d4b;
+}
+html{background:#ffffff}
+body{background:#ffffff;color:var(--text)}
+button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline-color:var(--accent)}
+.boot-screen{background:#ffffff;color:var(--muted)}
+.brand-mark{background:var(--accent);color:#ffffff}
+.topbar{background:rgba(255,255,255,.94);border-bottom-color:var(--line);backdrop-filter:blur(18px)}
+.brand-copy strong{color:var(--text)}
+.top-actions{gap:9px}
+.user-pill{border-color:var(--line);background:#ffffff;color:var(--text)}
+.user-avatar,.seller-avatar{background:#edf2ff;color:var(--accent)}
+.nav button{color:var(--muted)}
+.nav button.active{background:#eef3ff;color:var(--accent)}
+.market-head h2,.page-title{color:var(--text)}
+.search-wrap{border-color:var(--line);background:#ffffff}
+.search-icon{color:#8a93a3}
+.search-wrap input{color:var(--text)}
+.search-wrap input::placeholder{color:#9aa2af}
+.chip{border-color:var(--line);background:#ffffff;color:var(--muted)}
+.chip.active{border-color:#b9cdfb;background:#eef3ff;color:var(--accent)}
+.offer-card{border-color:var(--line);background:#ffffff;box-shadow:0 2px 12px rgba(20,35,65,.045)}
+.offer-card:hover{border-color:#b9cdfb;box-shadow:0 7px 22px rgba(20,35,65,.08)}
+.category-label{background:#f2f4f7;color:#596273}
+.category-label:before{background:var(--accent)}
+.demo-label{background:#eef3ff;color:var(--accent)}
+.card-bottom{border-top-color:var(--line)}
+.seller-line{color:var(--soft)}
+.seller-meta small,.card-quantity{color:var(--muted)}
+.rating,.open-card{color:var(--accent)}
+.empty-state{border-color:#dfe3ea;color:var(--muted)}
+.empty-state strong{color:var(--text)}
+.primary-btn{background:var(--accent);color:#ffffff}
+.secondary-btn{border-color:var(--line);background:#ffffff;color:var(--text)}
+.danger-btn{border-color:#f5c5ca;background:#fff5f5;color:var(--danger)}
+.order-card,.my-offer{border-color:var(--line);background:#ffffff}
+.order-info,.page-head p{color:var(--muted)}
+.order-status{background:#f2f4f7;color:#596273}
+.order-status.pending{background:#fff7e7;color:#9a6500}
+.order-status.accepted{background:#eef5ff;color:#3268b5}
+.order-status.delivered{background:#eef3ff;color:var(--accent)}
+.order-status.completed{background:#edf9f0;color:#21834a}
+.seller-contact{color:var(--accent)}
+.field label{color:var(--muted)}
+.field input,.field select,.field textarea{border-color:var(--line);background:#ffffff;color:var(--text)}
+.field input::placeholder,.field textarea::placeholder{color:#9aa2af}
+.form-hint{color:var(--muted)}
+.modal-backdrop{background:rgba(20,25,35,.28);backdrop-filter:blur(5px)}
+.modal{border-color:var(--line);background:#ffffff;box-shadow:0 25px 90px rgba(25,35,55,.18)}
+.modal-head h3,.detail-title{color:var(--text)}
+.close-btn{border-color:var(--line);background:#f7f8fa;color:var(--muted)}
+.detail-category{color:var(--accent)}
+.detail-description{color:var(--muted)}
+.fact{border-color:var(--line);background:#f8f9fb}
+.review-item{border-top-color:var(--line)}
+.star-btn{background:#f2f4f7;color:#9aa2af}
+.star-btn.active{background:#eef3ff;color:var(--accent)}
+.toast{background:#17191f;color:#ffffff;box-shadow:0 8px 30px rgba(20,25,35,.16)}
+.mobile-nav{background:rgba(255,255,255,.96);border-top-color:var(--line);backdrop-filter:blur(18px)}
+.mobile-nav button{color:var(--muted)}
+.mobile-nav button.active{color:var(--accent)}
+.disclaimer,.footer,.footer-note{display:none}
+@media(max-width:600px){
+  .topbar{background:rgba(255,255,255,.96)}
+  .mobile-nav{background:rgba(255,255,255,.97)}
+}
