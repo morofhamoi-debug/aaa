@@ -39,9 +39,9 @@ const DEMO_OFFERS = [
     demo: true
   },
   {
-    id: "demo-rank",
-    category: "rank",
-    title: "Помощь с достижением ранга",
+    id: "demo-boost",
+    category: "boost",
+    title: "Буст в PUBG Mobile",
     quantity: 1,
     price_rub: 500,
     description: "Демонстрационная карточка. Реальные предложения публикуют продавцы после подключения базы данных.",
@@ -207,7 +207,7 @@ function validateOffer(input) {
   const price = Number(input.priceRub);
   const delivery = Number(input.deliveryMinutes || 60);
   if (title.length < 5 || title.length > 70) throw new Error("Название должно содержать от 5 до 70 символов.");
-  if (!["popularity", "rank", "services"].includes(category)) throw new Error("Выберите категорию предложения.");
+  if (!["popularity", "boost", "services"].includes(category)) throw new Error("Выберите категорию предложения.");
   if (!Number.isInteger(quantity) || quantity < 1 || quantity > 1000000) throw new Error("Укажите корректное количество.");
   if (!Number.isInteger(price) || price < 1 || price > 1000000) throw new Error("Цена должна быть от 1 до 1 000 000 ₽.");
   if (description.length < 15 || description.length > 700) throw new Error("Описание должно содержать от 15 до 700 символов.");
