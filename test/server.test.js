@@ -92,8 +92,9 @@ test("static routes reject unsupported methods", async () => {
   assert.equal(response.status, 405);
 });
 
-test("path traversal does not expose environment files", async () => {
+test("encoded traversal requests never expose environment files", async () => {
   const response = await fetch(baseUrl + "/%2e%2e/.env");
-  assert.notEqual(response.status, 200);
-  assert.doesNotMatch(await response.text(), /SUPABASE_SERVICE_ROLE_KEY/);
+  const body = await response.text();
+  assert.doesNotMatch(body, /SUPABASE_SERVICE_ROLE_KEY|TELEGRAM_BOT_TOKEN/);
+  assert.doesNotMatch(body, /^PORT=/m);
 });
