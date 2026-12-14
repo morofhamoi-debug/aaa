@@ -1,13 +1,9 @@
-const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
-if (tg) {
-  tg.ready();
-  tg.expand();
-  try { tg.setHeaderColor("#ffffff"); tg.setBackgroundColor("#ffffff"); tg.disableVerticalSwipes && tg.disableVerticalSwipes(); } catch {}
-}
-
+const telegramRuntime = window.DropzoneTelegram || null;
+const telegramContext = telegramRuntime
+  ? telegramRuntime.initialize()
+  : { sdkAvailable:false, platform:"unknown", version:"", hasLaunchParams:false, hasInitData:false, initData:"", isMiniAppContext:false, mode:"browser" };
+const tg = telegramRuntime ? telegramRuntime.getWebApp() : (window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null);
 const root = document.getElementById("app");
-const initData = tg && tg.initData ? tg.initData : "";
-const tgUser = tg && tg.initDataUnsafe && tg.initDataUnsafe.user ? tg.initDataUnsafe.user : null;
 const state = {
   view: "market",
   category: "all",
@@ -21,8 +17,17 @@ const state = {
   isAdmin: false,
   sellerStats: null,
   adminReports: [],
-  user: tgUser,
+  user: null,
   profile: null,
+  telegram: {
+    status: telegramContext.hasInitData ? "validating" : telegramContext.isMiniAppContext ? "telegram_without_init_data" : "browser",
+    authenticated: false,
+    isMiniAppContext: Boolean(telegramContext.isMiniAppContext),
+    sdkAvailable: Boolean(telegramContext.sdkAvailable),
+    platform: telegramContext.platform || "unknown",
+    version: telegramContext.version || "",
+    reason: null
+  },
   demo: false,
   loading: true,
   selectedOffer: null,
@@ -58,10 +63,21 @@ const formatDelivery = mins => {
 
 async function api(url, options = {}) {
   const headers = { "Content-Type": "application/json" };
-  if (initData) headers["X-Telegram-Init-Data"] = initData;
+  const currentInitData = telegramRuntime ? telegramRuntime.getInitData() : "";
+  if (currentInitData) headers["X-Telegram-Init-Data"] = currentInitData;
   const response = await fetch(url, { ...options, headers: { ...headers, ...(options.headers || {}) } });
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.message || data.error || "Не удалось выполнить запрос.");
+  if (!response.ok) {
+    const error = new Error(data.message || data.error || "Не удалось выполнить запрос.");
+    error.code = data.error || "REQUEST_FAILED";
+    error.status = response.status;
+    if (String(error.code).startsWith("TELEGRAM_")) {
+      state.telegram.authenticated = false;
+      state.telegram.reason = data.reason || error.code.replace(/^TELEGRAM_/, "");
+      state.telegram.status = state.telegram.reason === "INIT_DATA_MISSING" ? "telegram_without_init_data" : "invalid_init_data";
+    }
+    throw error;
+  }
   return data;
 }
 
@@ -86,12 +102,33 @@ function toast(message, error = false) {
   }, 2600);
   haptic(error ? "error" : "success");
 }
+function telegramAccessMessage() {
+  if (state.telegram.status === "browser") {
+    return "Сейчас сайт открыт в обычном браузере. Каталог доступен, но для заказов и публикаций открой бота DROPZONE в Telegram, нажми Start, затем «Открыть DROPZONE».";
+  }
+  if (state.telegram.status === "telegram_without_init_data") {
+    return "Telegram WebView обнаружен, но Telegram не передал данные запуска. Закрой страницу и открой Mini App кнопкой в личном чате с ботом или через Menu Button бота.";
+  }
+  if (state.telegram.status === "invalid_init_data") {
+    return "Telegram передал данные запуска, но сервер не подтвердил их подлинность. Открой Mini App заново через бота. Причина: " + String(state.telegram.reason || "неизвестна") + ".";
+  }
+  if (state.telegram.status === "validating") return "Проверяем защищённую сессию Telegram…";
+  return "Для заказов и публикаций требуется подтверждённая сессия Telegram.";
+}
 function requireTelegram() {
-  if (!initData) {
-    toast("Заказы и публикации доступны после открытия через Telegram Mini App.", true);
+  if (!state.telegram.authenticated) {
+    toast(telegramAccessMessage(), true);
     return false;
   }
   return true;
+}
+function telegramNotice() {
+  if (state.telegram.authenticated) return "";
+  const title = state.telegram.status === "browser" ? "Открыт обычный сайт"
+    : state.telegram.status === "telegram_without_init_data" ? "Нет данных запуска Telegram"
+    : state.telegram.status === "validating" ? "Проверка Telegram"
+    : "Не удалось подтвердить Telegram";
+  return '<aside class="telegram-notice" role="status"><span class="telegram-notice-icon">ⓘ</span><div><b>' + escapeHtml(title) + '</b><p>' + escapeHtml(telegramAccessMessage()) + '</p></div></aside>';
 }
 function userName(user) {
   if (!user) return "Гость";
@@ -160,7 +197,7 @@ function filteredOffers() {
 }
 
 function marketScreen() {
-  return '<main class="shell">' + header() +
+  return '<main class="shell">' + header() + telegramNotice() +
     '<section><div class="market-head"><h2>Предложения</h2><span class="result-count" id="result-count"></span></div>' +
     '<div class="toolbar"><label class="search-wrap"><span class="search-icon">⌕</span><input id="search" type="search" placeholder="Найти услугу или количество…" value="' + escapeHtml(state.query) + '"></label>' +
     '<div class="filter-chips">' + Object.keys(categories).map(key => '<button class="chip ' + (state.category === key ? "active" : "") + '" data-category="' + key + '">' + categories[key] + '</button>').join("") + '</div>' +
@@ -561,7 +598,15 @@ async function loadOffers() {
   }
 }
 async function boot() {
-  if (tgUser) state.user = tgUser;
+  const context = telegramRuntime ? telegramRuntime.getContext() : telegramContext;
+  state.telegram.sdkAvailable = Boolean(context.sdkAvailable);
+  state.telegram.isMiniAppContext = Boolean(context.isMiniAppContext);
+  state.telegram.platform = context.platform || "unknown";
+  state.telegram.version = context.version || "";
+  state.telegram.status = context.hasInitData
+    ? "validating"
+    : context.isMiniAppContext ? "telegram_without_init_data" : "browser";
+
   try {
     const data = await api("/api/market/offers");
     state.offers = data.offers || [];
@@ -570,14 +615,35 @@ async function boot() {
     state.offers = [];
     toast(error.message, true);
   }
-  if(initData){
-    try{
-      const data=await api("/api/market/me");
-      state.profile=data.profile;state.user=data.profile||state.user;state.isAdmin=Boolean(data.isAdmin);state.sellerStats=data.stats||null;
+
+  const signedInitData = telegramRuntime ? telegramRuntime.getInitData() : "";
+  if (signedInitData) {
+    state.telegram.status = "validating";
+    try {
+      const session = await api("/api/telegram/session");
+      state.telegram.authenticated = Boolean(session.authenticated);
+      state.telegram.status = state.telegram.authenticated ? "authenticated" : "invalid_init_data";
+      state.telegram.reason = null;
+      state.user = session.user || null;
+
+      const data = await api("/api/market/me");
+      state.profile = data.profile;
+      state.user = data.profile || state.user;
+      state.isAdmin = Boolean(data.isAdmin);
+      state.sellerStats = data.stats || null;
       await loadFavorites();
-    }catch(error){toast(error.message,true);}
+    } catch (error) {
+      state.telegram.authenticated = false;
+      if (error.code && String(error.code).startsWith("TELEGRAM_")) {
+        state.telegram.reason = error.code.replace(/^TELEGRAM_/, "");
+        state.telegram.status = state.telegram.reason === "INIT_DATA_MISSING" ? "telegram_without_init_data" : "invalid_init_data";
+      } else {
+        toast(error.message, true);
+      }
+    }
   }
-  state.loading=false;
+
+  state.loading = false;
   render();
 }
 boot();
