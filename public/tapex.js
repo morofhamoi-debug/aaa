@@ -24,6 +24,7 @@ const state = {
     authenticated: false,
     isMiniAppContext: Boolean(telegramContext.isMiniAppContext),
     sdkAvailable: Boolean(telegramContext.sdkAvailable),
+    hasInitData: Boolean(telegramContext.hasInitData),
     platform: telegramContext.platform || "unknown",
     version: telegramContext.version || "",
     reason: null
@@ -132,7 +133,11 @@ function telegramNotice() {
     : state.telegram.status === "config_error" ? "Ошибка настройки Telegram"
     : state.telegram.status === "validation_unavailable" ? "Сервер проверки недоступен"
     : "Не удалось подтвердить Telegram";
-  return '<aside class="telegram-notice" role="status"><span class="telegram-notice-icon">ⓘ</span><div><b>' + escapeHtml(title) + '</b><p>' + escapeHtml(telegramAccessMessage()) + '</p></div></aside>';
+  const diagnostic = (state.telegram.isMiniAppContext ? "Telegram WebView" : "Обычный браузер") +
+    " · платформа: " + String(state.telegram.platform || "unknown") +
+    " · SDK: " + (state.telegram.sdkAvailable ? "загружен" : "не загружен") +
+    " · initData: " + (state.telegram.hasInitData ? "получены" : "отсутствуют");
+  return '<aside class="telegram-notice" role="status"><span class="telegram-notice-icon">ⓘ</span><div><b>' + escapeHtml(title) + '</b><p>' + escapeHtml(telegramAccessMessage()) + '</p><small>' + escapeHtml(diagnostic) + '</small></div></aside>';
 }
 function userName(user) {
   if (!user) return "Гость";
@@ -605,6 +610,7 @@ async function boot() {
   const context = telegramRuntime ? telegramRuntime.getContext() : telegramContext;
   state.telegram.sdkAvailable = Boolean(context.sdkAvailable);
   state.telegram.isMiniAppContext = Boolean(context.isMiniAppContext);
+  state.telegram.hasInitData = Boolean(context.hasInitData);
   state.telegram.platform = context.platform || "unknown";
   state.telegram.version = context.version || "";
   state.telegram.status = context.hasInitData
