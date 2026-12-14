@@ -10,6 +10,6 @@
     "start": "node tapex/server.js",
     "set-webhook": "node scripts/set-webhook.js",
     "test": "node --test",
-    "check": "node --check tapex/server.js && node --check public/tapex.js"
+    "check": "node --check tapex/server.js && node --check tapex/telegram-auth.js && node --check public/telegram-runtime.js && node --check public/tapex.js"
   }
 }
