@@ -171,7 +171,7 @@ async function ensureProfile(account) {
 async function handleTelegramUpdate(update) {
   const message = update && update.message;
   if (!message || !message.chat || !message.text) return;
-  const command = message.text.trim().split(/\\s+/)[0].split("@")[0];
+  const command = message.text.trim().split(/\s+/)[0].split("@")[0];
   if (command !== "/start" && command !== "/help") return;
 
   const privateChat = message.chat.type === "private";
