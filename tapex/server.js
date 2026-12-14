@@ -3,6 +3,7 @@ import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { validateTelegramInitData } from "./telegram-auth.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../public");
 const ENV_FILE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../.env");
@@ -81,9 +82,11 @@ function sendText(res, status, value, type = "text/plain; charset=utf-8") {
 
 async function readBody(req) {
   let raw = "";
+  let size = 0;
   for await (const chunk of req) {
+    size += Buffer.byteLength(chunk);
+    if (size > 16000) throw new Error("BODY_TOO_LARGE");
     raw += chunk;
-    if (raw.length > 16000) throw new Error("BODY_TOO_LARGE");
   }
   try {
     const value=raw?JSON.parse(raw):{};
@@ -112,48 +115,49 @@ async function db(resource, method = "GET", payload) {
   try { data = raw ? JSON.parse(raw) : null; } catch { data = raw; }
   if (!response.ok) {
     const message = data && (data.message || data.error || data.hint);
+    if ((data && data.code === "PGRST205") || /could not find the table .* in the schema cache/i.test(String(message || ""))) {
+      throw new Error("DATABASE_SCHEMA_NOT_READY");
+    }
     throw new Error(message || "DATABASE_REQUEST_FAILED");
   }
   return data;
 }
 
-function telegramUser(initData) {
-  try {
-    if (!BOT_TOKEN || !initData) return null;
-    const params = new URLSearchParams(initData);
-    const received = params.get("hash");
-    const authDate = Number(params.get("auth_date"));
-    const now = Math.floor(Date.now() / 1000);
-    if (!received || !Number.isFinite(authDate) || authDate > now + 60 || now - authDate > 86400) return null;
+function telegramValidation(initData) {
+  return validateTelegramInitData(initData, BOT_TOKEN);
+}
 
-    const checkString = [...params.entries()]
-      .filter(([key]) => key !== "hash")
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([key, value]) => key + "=" + value)
-      .join("\n");
-    const secret = crypto.createHmac("sha256", "WebAppData").update(BOT_TOKEN).digest();
-    const expected = crypto.createHmac("sha256", secret).update(checkString).digest("hex");
-    const receivedBuffer = Buffer.from(received, "hex");
-    const expectedBuffer = Buffer.from(expected, "hex");
-    if (receivedBuffer.length !== expectedBuffer.length || !crypto.timingSafeEqual(receivedBuffer, expectedBuffer)) return null;
-
-    const account = JSON.parse(params.get("user") || "null");
-    return account && Number.isSafeInteger(Number(account.id)) ? account : null;
-  } catch {
-    return null;
-  }
+function authFailureMessage(reason) {
+  const messages = {
+    BOT_NOT_CONFIGURED: "Проверка Telegram не настроена на сервере.",
+    INIT_DATA_MISSING: "Telegram не передал данные запуска. Откройте DROPZONE через кнопку в личном чате с ботом.",
+    INIT_DATA_TOO_LARGE: "Данные запуска Telegram имеют недопустимый размер.",
+    DUPLICATE_FIELD: "Telegram передал неоднозначные данные. Закройте приложение и откройте его заново.",
+    HASH_INVALID: "Telegram передал некорректную подпись. Откройте приложение заново через бота.",
+    AUTH_DATE_INVALID: "В данных Telegram отсутствует корректная дата авторизации.",
+    AUTH_DATE_IN_FUTURE: "Время устройства не совпадает с временем Telegram.",
+    INIT_DATA_EXPIRED: "Сессия Telegram устарела. Закройте Mini App и откройте его заново через бота.",
+    USER_MISSING: "Telegram не передал данные пользователя. Откройте Mini App через кнопку бота.",
+    USER_INVALID: "Telegram передал некорректный профиль пользователя.",
+    SIGNATURE_INVALID: "Подпись Telegram не прошла проверку. Возможно, используется другой Telegram-бот.",
+    INIT_DATA_MALFORMED: "Не удалось прочитать данные запуска Telegram."
+  };
+  return messages[reason] || "Не удалось подтвердить запуск через Telegram.";
 }
 
 function authenticated(req, res) {
-  const account = telegramUser(req.headers["x-telegram-init-data"]);
-  if (!account) {
-    sendJson(res, 401, {
-      error: "TELEGRAM_AUTH_REQUIRED",
-      message: "Откройте площадку через Telegram Mini App, чтобы заказывать и размещать предложения."
+  const validation = telegramValidation(req.headers["x-telegram-init-data"]);
+  if (!validation.ok) {
+    const status = validation.reason === "BOT_NOT_CONFIGURED" ? 503 : 401;
+    sendJson(res, status, {
+      error: "TELEGRAM_" + validation.reason,
+      reason: validation.reason,
+      authenticated: false,
+      message: authFailureMessage(validation.reason)
     });
     return null;
   }
-  return account;
+  return validation.user;
 }
 
 async function ensureProfile(account) {
@@ -167,22 +171,31 @@ async function ensureProfile(account) {
 async function handleTelegramUpdate(update) {
   const message = update && update.message;
   if (!message || !message.chat || !message.text) return;
-  const command = message.text.trim().split(/\s+/)[0].split("@")[0];
+  const command = message.text.trim().split(/\\s+/)[0].split("@")[0];
   if (command !== "/start" && command !== "/help") return;
+
+  const privateChat = message.chat.type === "private";
   const payload = {
     chat_id: message.chat.id,
-    text: "Добро пожаловать в DROPZONE — маркетплейс услуг PUBG Mobile. Здесь можно найти предложение, оставить заявку или разместить своё."
+    text: privateChat
+      ? "Добро пожаловать в DROPZONE. Для входа и размещения предложений откройте Mini App кнопкой ниже."
+      : "Для открытия DROPZONE перейдите в личный чат с ботом и нажмите Start."
   };
-  if (APP_URL) {
-    payload.reply_markup = {
-      inline_keyboard: [[{ text: "Открыть DROPZONE", web_app: { url: APP_URL } }]]
-    };
+  if (privateChat && APP_URL) {
+    payload.reply_markup = { inline_keyboard: [[{ text: "Открыть DROPZONE", web_app: { url: APP_URL } }]] };
   }
-  await fetch("https://api.telegram.org/bot" + BOT_TOKEN + "/sendMessage", {
+
+  const response = await fetch("https://api.telegram.org/bot" + BOT_TOKEN + "/sendMessage", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
+    signal: AbortSignal.timeout(10000),
     body: JSON.stringify(payload)
   });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok || !result.ok) {
+    console.error("Telegram sendMessage failed:", result.description || response.status);
+    throw new Error("TELEGRAM_SEND_MESSAGE_FAILED");
+  }
 }
 
 async function notifyTelegram(chatId, message) {
@@ -224,7 +237,10 @@ const rateBuckets = new Map();
 function isAdmin(account) { return Boolean(account && ADMIN_IDS.has(String(account.id))); }
 function validTelegramId(value) { const n = Number(value); return Number.isSafeInteger(n) && n > 0; }
 function rateLimit(req, res) {
-  const now = Date.now(), ip = String(req.headers["x-forwarded-for"] || req.socket.remoteAddress || "unknown").split(",")[0].trim();
+  const now = Date.now();
+  // Render appends the connecting client address to X-Forwarded-For.
+  const forwarded = String(req.headers["x-forwarded-for"] || "");
+  const ip = (forwarded ? forwarded.split(",").at(-1).trim() : "") || req.socket.remoteAddress || "unknown";
   let bucket = rateBuckets.get(ip);
   if (!bucket || now - bucket.start > 60000) bucket = { start:now, count:0 };
   bucket.count++; rateBuckets.set(ip, bucket);
@@ -474,7 +490,7 @@ function mime(file) {
 async function staticRoute(req, res, pathname) {
   let decoded;
   try { decoded = decodeURIComponent(pathname); } catch { return sendText(res, 400, "Bad path."); }
-  const relative = decoded === "/" ? "index.html" : decoded.replace(/^\/+/, "");
+  const relative = decoded === "/" ? "index.html" : decoded.split("/").filter(Boolean).join("/");
   const target = path.resolve(ROOT, relative);
   if (!target.startsWith(ROOT + path.sep) && target !== path.join(ROOT, "index.html")) return sendText(res, 403, "Forbidden.");
   let file = target;
@@ -485,36 +501,79 @@ async function staticRoute(req, res, pathname) {
     if (path.extname(decoded)) return sendText(res, 404, "Not found.");
     file = path.join(ROOT, "index.html");
   }
-  const body = await fs.readFile(file);
   res.writeHead(200, {
     "Content-Type": mime(file),
-    "Cache-Control":"no-cache",
-    "X-Content-Type-Options":"nosniff",
-    "Referrer-Policy":"strict-origin-when-cross-origin",
-    "Content-Security-Policy":"default-src 'self'; script-src 'self' https://telegram.org; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https://api.telegram.org; frame-ancestors https://web.telegram.org https://*.telegram.org"
+    "Cache-Control": "no-cache",
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+    "Content-Security-Policy": "default-src 'self'; script-src 'self' https://telegram.org; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https://api.telegram.org; frame-ancestors https://web.telegram.org https://*.telegram.org"
   });
+  if (req.method === "HEAD") return res.end();
+  const body = await fs.readFile(file);
   res.end(body);
+}
+
+function safeSecretEqual(left, right) {
+  const a = Buffer.from(String(left || ""));
+  const b = Buffer.from(String(right || ""));
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
 async function route(req, res) {
   const url = new URL(req.url, "http://localhost");
-  if(url.pathname==="/api/health"&&req.method==="GET") return sendJson(res,200,{ok:true,service:"dropzone"});
-  if (url.pathname === "/telegram/webhook" && req.method === "POST") {
-    if (!BOT_TOKEN || !WEBHOOK_SECRET) return sendJson(res,503,{error:"WEBHOOK_NOT_CONFIGURED"});
-    if (req.headers["x-telegram-bot-api-secret-token"] !== WEBHOOK_SECRET) {
-      return sendJson(res, 401, { error: "INVALID_WEBHOOK_SECRET" });
+
+  if (url.pathname === "/api/health" && req.method === "GET") {
+    return sendJson(res, 200, {
+      ok: true, service: "dropzone",
+      databaseConfigured: DATABASE_READY,
+      telegramConfigured: Boolean(BOT_TOKEN && WEBHOOK_SECRET)
+    });
+  }
+
+  if (url.pathname === "/api/telegram/session" && req.method === "GET") {
+    const validation = telegramValidation(req.headers["x-telegram-init-data"]);
+    if (!validation.ok) {
+      const status = validation.reason === "BOT_NOT_CONFIGURED" ? 503 : 401;
+      return sendJson(res, status, {
+        ok: false, authenticated: false,
+        error: "TELEGRAM_" + validation.reason,
+        reason: validation.reason,
+        message: authFailureMessage(validation.reason)
+      });
     }
+    const user = validation.user;
+    return sendJson(res, 200, {
+      ok: true, authenticated: true,
+      user: {
+        id: user.id,
+        first_name: String(user.first_name || "Игрок").slice(0, 80),
+        username: user.username ? String(user.username).slice(0, 64) : null,
+        language_code: user.language_code ? String(user.language_code).slice(0, 16) : null
+      },
+      authDate: validation.authDate
+    });
+  }
+
+  if (url.pathname === "/telegram/webhook" && req.method === "POST") {
+    if (!BOT_TOKEN || !WEBHOOK_SECRET) return sendJson(res, 503, { error: "WEBHOOK_NOT_CONFIGURED" });
+    if (!safeSecretEqual(req.headers["x-telegram-bot-api-secret-token"], WEBHOOK_SECRET)) return sendJson(res, 401, { error: "INVALID_WEBHOOK_SECRET" });
     const update = await readBody(req);
     try {
       await handleTelegramUpdate(update);
     } catch (error) {
       console.error("Telegram update failed:", error.message);
+      return sendJson(res, 502, { error: "TELEGRAM_UPDATE_FAILED", message: "Не удалось обработать сообщение Telegram. Сервис повторит доставку." });
     }
     return sendJson(res, 200, { ok: true });
   }
-  if(url.pathname.startsWith("/api/market/")) { if(!rateLimit(req,res)) return; return marketRoute(req,res,url); }
-  if(req.method!=="GET"&&req.method!=="HEAD") return sendJson(res,405,{error:"METHOD_NOT_ALLOWED"},{Allow:"GET, HEAD"});
-  return staticRoute(req,res,url.pathname);
+
+  if (url.pathname.startsWith("/api/telegram/") || url.pathname.startsWith("/api/market/")) {
+    if (!rateLimit(req, res)) return;
+    if (url.pathname.startsWith("/api/market/")) return marketRoute(req, res, url);
+  }
+
+  if (req.method !== "GET" && req.method !== "HEAD") return sendJson(res, 405, { error: "METHOD_NOT_ALLOWED" }, { Allow: "GET, HEAD" });
+  return staticRoute(req, res, url.pathname);
 }
 
 http.createServer((req, res) => {
@@ -522,13 +581,16 @@ http.createServer((req, res) => {
     console.error("Request failed:", error.message);
     if (res.headersSent) return res.end();
     let status = 500;
-    if (error.message === "DATABASE_NOT_CONFIGURED") status = 503;
+    if (error.message === "DATABASE_NOT_CONFIGURED" || error.message === "DATABASE_SCHEMA_NOT_READY") status = 503;
     else if (error.message === "INVALID_JSON" || error.message === "BODY_TOO_LARGE") status = 400;
     else if (error.message.includes("NOT_FOUND")) status = 404;
     else if (error.message.includes("INVALID_ORDER_TRANSITION") || error.message.includes("ORDER_") || error.message.includes("SELF_ORDER")) status = 409;
     else if (error.message.includes("INVALID_") || error.message.includes("must") || error.message.includes("должно") || error.message.includes("Укажите") || error.message.includes("Выберите")) status = 400;
-    const message=status>=500?"Не удалось выполнить запрос. Попробуйте позже.":error.message;
-    sendJson(res,status,{error:status>=500?"INTERNAL_ERROR":error.message,message});
+    const message = error.message === "DATABASE_SCHEMA_NOT_READY"
+      ? "Схема DROPZONE в Supabase не подготовлена. Требуется применить миграции базы данных."
+      : status >= 500 ? "Не удалось выполнить запрос. Попробуйте позже." : error.message;
+    const clientCode = error.message === "DATABASE_SCHEMA_NOT_READY" ? "DATABASE_SCHEMA_NOT_READY" : status >= 500 ? "INTERNAL_ERROR" : error.message;
+    sendJson(res, status, { error: clientCode, message });
   });
 }).listen(PORT, () => {
   console.log("PUBG Mobile Market listening on port " + PORT);
