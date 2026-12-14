@@ -10,7 +10,7 @@ const TEST_BOT_TOKEN = "dropzone-server-test-token";
 
 function signedInitData() {
   const params = new URLSearchParams({ auth_date:String(Math.floor(Date.now()/1000)), query_id:"test-query", user:JSON.stringify({id:654321,first_name:"Server Test"}) });
-  const checkString=[...params.entries()].sort(([a],[b])=>a<b?-1:a>b?1:0).map(([k,v])=>k+"="+v).join("\\n");
+  const checkString=[...params.entries()].sort(([a],[b])=>a<b?-1:a>b?1:0).map(([k,v])=>k+"="+v).join("\n");
   const secret=crypto.createHmac("sha256","WebAppData").update(TEST_BOT_TOKEN).digest();
   params.set("hash",crypto.createHmac("sha256",secret).update(checkString).digest("hex"));
   return params.toString();
