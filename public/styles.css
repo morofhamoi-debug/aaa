@@ -241,3 +241,18 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 .report-actions button{font-size:10px;min-height:34px;padding:0 10px}
 @media(max-width:850px){.top-actions{justify-content:flex-end}.compare-trigger{display:block;padding:7px 9px;font-size:10px}}
 @media(max-width:600px){.mobile-nav{grid-template-columns:repeat(5,1fr)}.sort-control{justify-content:space-between}.seller-dashboard-stats{margin:4px 0 16px}.stats-grid b{font-size:16px}.report-actions button{flex:1}}
+
+
+/* Telegram Mini App detection and sign-in state */
+.telegram-notice{
+  display:flex;align-items:flex-start;gap:12px;
+  margin:12px 0 18px;padding:14px 15px;
+  border:1px solid #dfe6f2;border-radius:14px;
+  background:#f6f8fc;color:#283448;
+}
+.telegram-notice-icon{
+  flex:0 0 27px;width:27px;height:27px;border-radius:9px;
+  display:grid;place-items:center;background:#e8efff;color:#2764e7;font-size:16px;
+}
+.telegram-notice b{display:block;font-size:12px;line-height:1.35}
+.telegram-notice p{margin:5px 0 0;color:#657187;font-size:11px;line-height:1.55}
