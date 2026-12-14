@@ -84,7 +84,7 @@ test("private marketplace endpoints reject requests without Telegram initData", 
     body: JSON.stringify({ offerId: "00000000-0000-4000-8000-000000000001" })
   });
   assert.equal(response.status, 401);
-  assert.equal((await response.json()).error, "TELEGRAM_AUTH_REQUIRED");
+  assert.equal((await response.json()).error, "TELEGRAM_INIT_DATA_MISSING");
 });
 
 test("Telegram session endpoint explains when initData is missing", async () => {
