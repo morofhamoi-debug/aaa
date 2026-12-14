@@ -112,6 +112,8 @@ function telegramAccessMessage() {
   if (state.telegram.status === "invalid_init_data") {
     return "Telegram передал данные запуска, но сервер не подтвердил их подлинность. Открой Mini App заново через бота. Причина: " + String(state.telegram.reason || "неизвестна") + ".";
   }
+  if (state.telegram.status === "config_error") return "Сервер DROPZONE не настроен для проверки Telegram. Владелец сервиса должен проверить TELEGRAM_BOT_TOKEN.";
+  if (state.telegram.status === "validation_unavailable") return "Не удалось связаться с сервером проверки Telegram. Проверь интернет и открой Mini App заново.";
   if (state.telegram.status === "validating") return "Проверяем защищённую сессию Telegram…";
   return "Для заказов и публикаций требуется подтверждённая сессия Telegram.";
 }
@@ -127,6 +129,8 @@ function telegramNotice() {
   const title = state.telegram.status === "browser" ? "Открыт обычный сайт"
     : state.telegram.status === "telegram_without_init_data" ? "Нет данных запуска Telegram"
     : state.telegram.status === "validating" ? "Проверка Telegram"
+    : state.telegram.status === "config_error" ? "Ошибка настройки Telegram"
+    : state.telegram.status === "validation_unavailable" ? "Сервер проверки недоступен"
     : "Не удалось подтвердить Telegram";
   return '<aside class="telegram-notice" role="status"><span class="telegram-notice-icon">ⓘ</span><div><b>' + escapeHtml(title) + '</b><p>' + escapeHtml(telegramAccessMessage()) + '</p></div></aside>';
 }
@@ -625,19 +629,32 @@ async function boot() {
       state.telegram.status = state.telegram.authenticated ? "authenticated" : "invalid_init_data";
       state.telegram.reason = null;
       state.user = session.user || null;
-
-      const data = await api("/api/market/me");
-      state.profile = data.profile;
-      state.user = data.profile || state.user;
-      state.isAdmin = Boolean(data.isAdmin);
-      state.sellerStats = data.stats || null;
-      await loadFavorites();
     } catch (error) {
       state.telegram.authenticated = false;
       if (error.code && String(error.code).startsWith("TELEGRAM_")) {
         state.telegram.reason = error.code.replace(/^TELEGRAM_/, "");
-        state.telegram.status = state.telegram.reason === "INIT_DATA_MISSING" ? "telegram_without_init_data" : "invalid_init_data";
+        state.telegram.status = state.telegram.reason === "BOT_NOT_CONFIGURED"
+          ? "config_error"
+          : state.telegram.reason === "INIT_DATA_MISSING"
+            ? "telegram_without_init_data"
+            : "invalid_init_data";
       } else {
+        state.telegram.status = "validation_unavailable";
+        toast(error.message, true);
+      }
+    }
+
+    // Telegram identity and database profile are two separate stages.
+    // A database outage must not turn a verified Mini App session into a guest session.
+    if (state.telegram.authenticated) {
+      try {
+        const data = await api("/api/market/me");
+        state.profile = data.profile;
+        state.user = data.profile || state.user;
+        state.isAdmin = Boolean(data.isAdmin);
+        state.sellerStats = data.stats || null;
+        await loadFavorites();
+      } catch (error) {
         toast(error.message, true);
       }
     }
