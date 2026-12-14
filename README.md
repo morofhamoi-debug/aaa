@@ -26,7 +26,7 @@
 ## Подключение Supabase
 
 1. Используйте отдельный Supabase project для DROPZONE, не смешивайте таблицы разных приложений.
-2. Выполните миграции по порядку: `202612140001_pubg_mobile_marketplace.sql`, `202612140002_offer_category_boost.sql`, `202612140003_marketplace_features.sql`.
+2. Выполните миграции по порядку: `202612140001_pubg_mobile_marketplace.sql`, `202612140002_offer_category_boost.sql`, `202612140003_marketplace_features.sql`, `202612140004_pubg_fk_indexes.sql`.
 3. Убедитесь, что таблицы `pubg_*` созданы в схеме `public`.
 4. Скопируйте Project URL и server-side service role key в переменные окружения Render:
    - `SUPABASE_URL`
@@ -70,8 +70,7 @@ npm start
 Проверка:
 
 ```bash
-node --check tapex/server.js
-node --check public/tapex.js
+npm run check
 npm test
 ```
 
@@ -86,6 +85,7 @@ DROPZONE — независимая площадка, не связанная с
 
 - Добавьте Telegram ID владельца и модераторов в `ADMIN_TELEGRAM_IDS` через запятую.
 - Миграция 003 создаёт избранное, жалобы, журнал этапов заказа и флаг проверки продавца.
+- Миграция 004 добавляет недостающие индексы внешних ключей DROPZONE.
 - Новые таблицы в схеме public защищены RLS; прямой доступ anon и authenticated закрыт. Серверный service role key не передаётся в браузер.
 - Для модерации жалоб и отметок продавцов необходим заданный ADMIN_TELEGRAM_IDS.
 - Платежи и эскроу не реализованы: площадка не удерживает деньги и не гарантирует расчёты между сторонами.
