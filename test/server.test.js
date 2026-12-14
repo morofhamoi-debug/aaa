@@ -2,9 +2,19 @@ import test, { before, after } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import net from "node:net";
+import crypto from "node:crypto";
 
 let child;
 let baseUrl;
+const TEST_BOT_TOKEN = "dropzone-server-test-token";
+
+function signedInitData() {
+  const params = new URLSearchParams({ auth_date:String(Math.floor(Date.now()/1000)), query_id:"test-query", user:JSON.stringify({id:654321,first_name:"Server Test"}) });
+  const checkString=[...params.entries()].sort(([a],[b])=>a<b?-1:a>b?1:0).map(([k,v])=>k+"="+v).join("\\n");
+  const secret=crypto.createHmac("sha256","WebAppData").update(TEST_BOT_TOKEN).digest();
+  params.set("hash",crypto.createHmac("sha256",secret).update(checkString).digest("hex"));
+  return params.toString();
+}
 
 async function freePort() {
   const server = net.createServer();
@@ -19,7 +29,7 @@ before(async () => {
   baseUrl = "http://127.0.0.1:" + port;
   child = spawn(process.execPath, ["tapex/server.js"], {
     cwd: process.cwd(),
-    env: { ...process.env, PORT: String(port), NODE_ENV: "test", SUPABASE_URL: "", SUPABASE_SERVICE_ROLE_KEY: "", TELEGRAM_BOT_TOKEN: "", TELEGRAM_WEBHOOK_SECRET: "" },
+    env: { ...process.env, PORT: String(port), NODE_ENV: "test", SUPABASE_URL: "", SUPABASE_SERVICE_ROLE_KEY: "", TELEGRAM_BOT_TOKEN: TEST_BOT_TOKEN, TELEGRAM_WEBHOOK_SECRET: "" },
     stdio: ["ignore", "pipe", "pipe"]
   });
   let output = "";
@@ -47,7 +57,7 @@ after(async () => {
 test("health endpoint responds without exposing configuration secrets", async () => {
   const response = await fetch(baseUrl + "/api/health");
   assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { ok: true, service: "dropzone" });
+  assert.deepEqual(await response.json(), { ok:true, service:"dropzone", databaseConfigured:false, telegramConfigured:false });
 });
 
 test("homepage and static assets are served with safe headers", async () => {
@@ -75,6 +85,24 @@ test("private marketplace endpoints reject requests without Telegram initData", 
   });
   assert.equal(response.status, 401);
   assert.equal((await response.json()).error, "TELEGRAM_AUTH_REQUIRED");
+});
+
+test("Telegram session endpoint explains when initData is missing", async () => {
+  const response = await fetch(baseUrl + "/api/telegram/session");
+  assert.equal(response.status, 401);
+  const data = await response.json();
+  assert.equal(data.reason, "INIT_DATA_MISSING");
+  assert.equal(data.authenticated, false);
+});
+
+test("Telegram session endpoint accepts a valid signed initData", async () => {
+  const response = await fetch(baseUrl + "/api/telegram/session", {
+    headers: { "X-Telegram-Init-Data": signedInitData() }
+  });
+  assert.equal(response.status, 200);
+  const data = await response.json();
+  assert.equal(data.authenticated, true);
+  assert.equal(data.user.id, 654321);
 });
 
 test("webhook is closed when a secret is not configured", async () => {
