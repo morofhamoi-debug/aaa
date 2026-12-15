@@ -1,15 +1,8 @@
 {
-  "name": "pubg-mobile-marketplace",
-  "version": "1.0.0",
+  "name": "metki-telegram-app",
+  "version": "0.1.0",
   "private": true,
   "type": "module",
-  "engines": {
-    "node": ">=22 <23"
-  },
-  "scripts": {
-    "start": "node tapex/server.js",
-    "set-webhook": "node scripts/set-webhook.js",
-    "test": "node --test",
-    "check": "node --check tapex/server.js && node --check tapex/telegram-auth.js && node --check public/telegram-runtime.js && node --check public/tapex.js"
-  }
+  "engines": {"node": ">=22"},
+  "scripts": {"start": "node server/index.js", "check": "node --check server/index.js && node --check server/telegram-auth.js && node --check public/app.js"}
 }
