@@ -141,6 +141,36 @@ const server = http.createServer(async (req, res) => {
     } catch (error) { return fail(res, error, 'Не удалось отправить жалобу.'); }
   }
 
+  if (req.method === 'POST' && url.pathname === '/api/geocode') {
+    try {
+      const body = await readJson(req, 8000);
+      const user = authenticate(body.initData);
+      if (!user) return send(res, 401, { error: 'Откройте приложение через Telegram.' });
+      const query = typeof body.query === 'string' ? body.query.trim().slice(0, 160) : '';
+      if (query.length < 3) return send(res, 400, { error: 'Введите не менее трёх символов.' });
+      if (!limited('geocode-global', 1100)) {
+        return send(res, 429, { error: 'Подождите секунду перед следующим поиском.' });
+      }
+      const geocodeUrl = new URL('https://nominatim.openstreetmap.org/search');
+      geocodeUrl.searchParams.set('format', 'jsonv2');
+      geocodeUrl.searchParams.set('q', query);
+      geocodeUrl.searchParams.set('limit', '5');
+      geocodeUrl.searchParams.set('accept-language', 'ru');
+      const geocodeResponse = await fetch(geocodeUrl, {
+        headers: { accept: 'application/json', 'user-agent': 'MetkiTelegramMiniApp/1.0' },
+        signal: AbortSignal.timeout(12000)
+      });
+      if (!geocodeResponse.ok) throw Object.assign(new Error('Сервис поиска адресов временно недоступен.'), { status: 503 });
+      const matches = await geocodeResponse.json();
+      const results = (Array.isArray(matches) ? matches : []).map((item) => ({
+        label: String(item.display_name || '').slice(0, 220),
+        latitude: Number(item.lat),
+        longitude: Number(item.lon)
+      })).filter((item) => item.label && Number.isFinite(item.latitude) && Number.isFinite(item.longitude));
+      return send(res, 200, { results });
+    } catch (error) { return fail(res, error, 'Не удалось найти адрес.'); }
+  }
+
   if (req.method === 'POST' && url.pathname === '/api/route') {
     try {
       const body = await readJson(req, 8000);
@@ -169,7 +199,7 @@ const server = http.createServer(async (req, res) => {
         .map((value) => value.toFixed(6));
       const routeUrl = 'https://router.project-osrm.org/route/v1/driving/'
         + path[0] + ',' + path[1] + ';' + path[2] + ',' + path[3]
-        + '?overview=full&geometries=geojson&steps=true&alternatives=false';
+        + '?overview=full&geometries=geojson&steps=false&alternatives=false';
       const routeResponse = await fetch(routeUrl, {
         headers: { accept: 'application/json' },
         signal: AbortSignal.timeout(18000)
@@ -183,47 +213,11 @@ const server = http.createServer(async (req, res) => {
         return send(res, 404, { error: 'Не удалось построить автомобильный маршрут до этой точки.' });
       }
 
-      const directions = [];
-      const directionNames = {
-        left: 'налево', right: 'направо', straight: 'прямо',
-        'slight left': 'плавно налево', 'slight right': 'плавно направо',
-        'sharp left': 'резко налево', 'sharp right': 'резко направо',
-        'uturn': 'развернитесь'
-      };
-      for (const leg of route.legs || []) {
-        for (const step of leg.steps || []) {
-          const maneuver = step.maneuver || {};
-          const type = maneuver.type || 'continue';
-          const modifier = directionNames[maneuver.modifier] || '';
-          const road = typeof step.name === 'string' ? step.name.trim() : '';
-          let instruction = 'Продолжайте движение';
-          if (type === 'depart') instruction = 'Начните движение';
-          else if (type === 'arrive') instruction = 'Вы прибыли';
-          else if (type === 'turn' || type === 'end of road') instruction = 'Поверните ' + (modifier || 'по направлению');
-          else if (type === 'roundabout' || type === 'rotary') instruction = 'На круговом движении';
-          else if (type === 'merge') instruction = 'Перестройтесь ' + (modifier || 'по направлению');
-          else if (type === 'on ramp') instruction = 'Въезжайте на съезд';
-          else if (type === 'off ramp') instruction = 'Съезжайте';
-          else if (type === 'fork') instruction = 'На развилке держитесь ' + (modifier || 'основного направления');
-          else if (type === 'new name') instruction = 'Продолжайте движение';
-          else if (type === 'continue') instruction = 'Продолжайте движение ' + (modifier || 'прямо');
-          if (road && type !== 'arrive') {
-            instruction += (type === 'turn' || type === 'end of road' || type === 'off ramp') ? ' на ' + road : ' по ' + road;
-          }
-          directions.push({
-            instruction,
-            distance: Number(step.distance) || 0,
-            duration: Number(step.duration) || 0
-          });
-        }
-      }
-
       return send(res, 200, {
         route: {
           distance: Number(route.distance) || 0,
           duration: Number(route.duration) || 0,
-          geometry: route.geometry,
-          steps: directions.slice(0, 80)
+          geometry: route.geometry
         }
       });
     } catch (error) {
