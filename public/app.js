@@ -382,11 +382,15 @@ async function loadChatMessages(silent = false) {
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || 'Не удалось загрузить чат.');
     renderChatMessages(Array.isArray(data.messages) ? data.messages : []);
-    $('chatState').hidden = true;
+    const myMessages = state.chatMessages.filter((item) => String(item.author_telegram_id) === String(state.user?.id)).length;
+    if ($('myMessagesCount')) $('myMessagesCount').textContent = String(myMessages);
   } catch (error) {
     if (!silent) {
-      $('chatState').hidden = false;
-      $('chatState').textContent = error.message || 'Ошибка загрузки чата.';
+      const container = $('chatMessages');
+      const notice = document.createElement('div');
+      notice.className = 'chat-state';
+      notice.textContent = error.message || 'Ошибка загрузки чата.';
+      container.replaceChildren(notice);
     }
   } finally { state.chatLoading = false; }
 }
