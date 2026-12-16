@@ -2,9 +2,10 @@ const tg = window.Telegram?.WebApp;
 tg?.ready();
 tg?.expand();
 const colorScheme = window.matchMedia('(prefers-color-scheme: dark)');
+// Bright provides a more colorful, navigation-oriented road hierarchy.
 const mapStyleForScheme = (dark) => dark
   ? 'https://tiles.openfreemap.org/styles/dark'
-  : 'https://tiles.openfreemap.org/styles/positron';
+  : 'https://tiles.openfreemap.org/styles/bright';
 
 function applyAppTheme(dark) {
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
