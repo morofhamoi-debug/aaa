@@ -21,7 +21,7 @@ const state = {
   map: null, placing: false, point: null, markers: new Map(), user: null, events: [],
   locationMarker: null, locationWatchId: null, locationStarted: false, hasInitialFix: false,
   chatMessages: [], chatTimer: null, chatLoading: false, chatSending: false, telegramVerified: false,
-  selectedEvent: null, eventsTimer: null
+  selectedEvent: null, eventsTimer: null, route: null, routeEventId: null, routeLoading: false
 };
 
 // Keep the Mini App viewport fixed. Map gestures remain enabled inside #map.
@@ -141,6 +141,7 @@ function markerElement() {
 
 function openDetails(event) {
   if (state.placing) cancelMarkerPlacement();
+  if (state.route) clearRoute();
   state.selectedEvent = event;
   $('detailDescription').textContent = event.description || 'Описание отсутствует.';
   $('detailTime').textContent = formatTime(event.created_at);
@@ -148,6 +149,10 @@ function openDetails(event) {
   const canAct = Boolean(tg?.initData);
   const reportButton = $('reportEventBtn');
   const deleteButton = $('deleteEventBtn');
+  const routeButton = $('buildRouteBtn');
+  routeButton.hidden = !canAct;
+  routeButton.disabled = false;
+  routeButton.querySelector('span').textContent = 'Построить маршрут';
   reportButton.hidden = !canAct || ownEvent;
   deleteButton.hidden = !canAct || !ownEvent;
   reportButton.disabled = false;
@@ -200,6 +205,197 @@ async function loadEvents() {
     showStatus(error.message || 'Ошибка загрузки меток');
   }
 }
+
+
+function formatRouteDistance(meters) {
+  if (!Number.isFinite(meters) || meters <= 0) return '—';
+  if (meters < 1000) return Math.round(meters / 10) * 10 + ' м';
+  return new Intl.NumberFormat('ru-RU', { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(meters / 1000) + ' км';
+}
+
+function formatRouteDuration(seconds) {
+  const minutes = Math.max(1, Math.round(seconds / 60));
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  if (hours && rest) return hours + ' ч ' + rest + ' мин';
+  if (hours) return hours + ' ч';
+  return minutes + ' мин';
+}
+
+function routeArrivalTime(seconds) {
+  const arrival = new Date(Date.now() + seconds * 1000);
+  return new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit' }).format(arrival);
+}
+
+function routeStepSymbol(instruction) {
+  const value = (instruction || '').toLowerCase();
+  if (value.includes('налево')) return '↰';
+  if (value.includes('направо')) return '↱';
+  if (value.includes('развернитесь')) return '↶';
+  if (value.includes('съезд')) return '↗';
+  if (value.includes('прибыли')) return '◎';
+  return '↑';
+}
+
+function renderRouteSteps(steps) {
+  const container = $('routeSteps');
+  container.replaceChildren();
+  const visibleSteps = Array.isArray(steps) ? steps.filter((step) => step.instruction).slice(0, 8) : [];
+  if (!visibleSteps.length) {
+    const empty = document.createElement('div');
+    empty.className = 'route-step-empty';
+    empty.textContent = 'Маршрут построен. Следуйте синей линии на карте.';
+    container.append(empty);
+    return;
+  }
+  for (const step of visibleSteps) {
+    const row = document.createElement('div');
+    row.className = 'route-step';
+    const symbol = document.createElement('span');
+    symbol.className = 'route-step-symbol';
+    symbol.textContent = routeStepSymbol(step.instruction);
+    const instruction = document.createElement('span');
+    instruction.className = 'route-step-instruction';
+    instruction.textContent = step.instruction;
+    const distance = document.createElement('span');
+    distance.className = 'route-step-distance';
+    distance.textContent = step.distance >= 1000
+      ? formatRouteDistance(step.distance)
+      : step.distance >= 40 ? Math.round(step.distance / 10) * 10 + ' м' : '';
+    row.append(symbol, instruction, distance);
+    container.append(row);
+  }
+}
+
+function ensureRouteLayers() {
+  if (!state.map || !state.map.isStyleLoaded() || !state.route?.geometry) return;
+  const feature = {
+    type: 'Feature',
+    properties: {},
+    geometry: state.route.geometry
+  };
+  const source = state.map.getSource('active-route');
+  if (source) source.setData(feature);
+  else state.map.addSource('active-route', { type: 'geojson', data: feature });
+
+  if (!state.map.getLayer('active-route-casing')) {
+    state.map.addLayer({
+      id: 'active-route-casing',
+      type: 'line',
+      source: 'active-route',
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: { 'line-color': '#ffffff', 'line-width': 10, 'line-opacity': 0.96 }
+    });
+  }
+  if (!state.map.getLayer('active-route-line')) {
+    state.map.addLayer({
+      id: 'active-route-line',
+      type: 'line',
+      source: 'active-route',
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: { 'line-color': '#2678f0', 'line-width': 6, 'line-opacity': 0.98 }
+    });
+  }
+}
+
+function fitActiveRoute() {
+  if (!state.map || !state.route?.geometry?.coordinates?.length) return;
+  const coordinates = state.route.geometry.coordinates;
+  const bounds = new maplibregl.LngLatBounds(coordinates[0], coordinates[0]);
+  for (const coordinate of coordinates) bounds.extend(coordinate);
+  state.map.fitBounds(bounds, {
+    padding: { top: 44, right: 42, bottom: Math.min(290, Math.round(state.map.getContainer().clientHeight * 0.52)), left: 42 },
+    maxZoom: 16,
+    duration: 850
+  });
+}
+
+function clearRoute() {
+  state.route = null;
+  state.routeEventId = null;
+  $('routePanel').hidden = true;
+  $('map').parentElement.classList.remove('has-route');
+  if (state.map) {
+    if (state.map.getLayer('active-route-line')) state.map.removeLayer('active-route-line');
+    if (state.map.getLayer('active-route-casing')) state.map.removeLayer('active-route-casing');
+    if (state.map.getSource('active-route')) state.map.removeSource('active-route');
+  }
+}
+
+function getCurrentPositionForRoute() {
+  if (!navigator.geolocation) {
+    return Promise.reject(new Error('Геолокация не поддерживается устройством.'));
+  }
+  return new Promise((resolve, reject) => {
+    navigator.geolocation.getCurrentPosition(
+      resolve,
+      (error) => {
+        if (error.code === error.PERMISSION_DENIED) reject(new Error('Разрешите доступ к геопозиции в настройках устройства.'));
+        else if (error.code === error.TIMEOUT) reject(new Error('Не удалось определить местоположение. Попробуйте ещё раз.'));
+        else reject(new Error('Геопозиция временно недоступна.'));
+      },
+      { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 }
+    );
+  });
+}
+
+async function buildRouteToSelectedEvent() {
+  const event = state.selectedEvent;
+  if (!event || !tg?.initData || state.routeLoading) return;
+  const button = $('buildRouteBtn');
+  const label = button.querySelector('span');
+  state.routeLoading = true;
+  button.disabled = true;
+  label.textContent = 'Определяем местоположение…';
+  try {
+    const position = await getCurrentPositionForRoute();
+    const { latitude, longitude } = position.coords;
+    if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
+      throw new Error('Не удалось определить координаты вашего устройства.');
+    }
+    updateCurrentLocation(position, false);
+    label.textContent = 'Строим маршрут…';
+    const response = await fetch('/api/route', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        initData: tg.initData,
+        originLatitude: latitude,
+        originLongitude: longitude,
+        destinationLatitude: Number(event.latitude),
+        destinationLongitude: Number(event.longitude)
+      }),
+      cache: 'no-store'
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || 'Не удалось построить маршрут.');
+    if (!data.route?.geometry?.coordinates?.length) throw new Error('Сервис не вернул линию маршрута.');
+
+    state.route = data.route;
+    state.routeEventId = event.id;
+    $('routeDestination').textContent = (event.description || 'Метка на карте').replace(/\\s+/g, ' ').slice(0, 90);
+    $('routeDuration').textContent = '≈ ' + formatRouteDuration(Number(data.route.duration));
+    $('routeDistance').textContent = formatRouteDistance(Number(data.route.distance));
+    $('routeArrival').textContent = 'Прибытие около ' + routeArrivalTime(Number(data.route.duration));
+    $('routeSteps').setAttribute('aria-busy', 'false');
+    renderRouteSteps(data.route.steps);
+    $('detailSheet').hidden = true;
+    $('routePanel').hidden = false;
+    $('map').parentElement.classList.add('has-route');
+    ensureRouteLayers();
+    fitActiveRoute();
+    showStatus('Маршрут построен');
+  } catch (error) {
+    showStatus(error.message || 'Не удалось построить маршрут.');
+  } finally {
+    state.routeLoading = false;
+    button.disabled = false;
+    label.textContent = 'Построить маршрут';
+  }
+}
+
+$('buildRouteBtn').addEventListener('click', buildRouteToSelectedEvent);
+$('closeRouteBtn').addEventListener('click', clearRoute);
 
 function createCurrentLocationMarker() {
   const root = document.createElement('div');
@@ -314,6 +510,10 @@ try {
     state.map.setStyle(mapStyleForScheme(event.matches));
     state.map.once('style.load', () => {
       state.map.jumpTo({ center, zoom, bearing, pitch });
+      if (state.route) {
+        ensureRouteLayers();
+        fitActiveRoute();
+      }
     });
   });
   state.map.on('error', () => showStatus('Не удалось загрузить часть карты'));
