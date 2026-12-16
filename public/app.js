@@ -34,7 +34,8 @@ const state = {
   chatMessages: [], chatTimer: null, chatLoading: false, chatSending: false, telegramVerified: false,
   selectedEvent: null, eventsTimer: null, route: null, routeEventId: null, routeLoading: false,
   contextPopup: null, longPressTimer: null, longPressStart: null,
-  routeSearchTimer: null, routeSearchController: null, routeSearchSequence: 0
+  routeSearchTimer: null, routeSearchController: null, routeSearchSequence: 0,
+  searchLocationCoords: null, searchLocationAt: 0, searchLocationPromise: null
 };
 
 // Keep the Mini App viewport fixed. Map gestures remain enabled inside #map.
@@ -275,7 +276,7 @@ function fitActiveRoute() {
   const bounds = new maplibregl.LngLatBounds(coordinates[0], coordinates[0]);
   for (const coordinate of coordinates) bounds.extend(coordinate);
   state.map.fitBounds(bounds, {
-    padding: { top: 44, right: 42, bottom: Math.min(290, Math.round(state.map.getContainer().clientHeight * 0.52)), left: 42 },
+    padding: { top: 44, right: 42, bottom: Math.min(145, Math.round(state.map.getContainer().clientHeight * 0.24)), left: 42 },
     maxZoom: 16,
     duration: 850
   });
@@ -381,6 +382,41 @@ async function buildRouteToSelectedEvent() {
 $('buildRouteBtn').addEventListener('click', buildRouteToSelectedEvent);
 $('closeRouteBtn').addEventListener('click', clearRoute);
 
+async function getLocationForSearch() {
+  if (state.locationMarker) {
+    const point = state.locationMarker.getLngLat();
+    return { latitude: point.lat, longitude: point.lng };
+  }
+  if (state.searchLocationCoords && Date.now() - state.searchLocationAt < 120000) {
+    return state.searchLocationCoords;
+  }
+  if (!navigator.geolocation) return null;
+
+  if (!state.searchLocationPromise) {
+    state.searchLocationPromise = new Promise((resolve) => {
+      navigator.geolocation.getCurrentPosition(
+        (position) => {
+          const latitude = Number(position.coords.latitude);
+          const longitude = Number(position.coords.longitude);
+          if (!Number.isFinite(latitude) || !Number.isFinite(longitude)
+            || Math.abs(latitude) > 90 || Math.abs(longitude) > 180) {
+            resolve(null);
+            return;
+          }
+          state.searchLocationCoords = { latitude, longitude };
+          state.searchLocationAt = Date.now();
+          resolve(state.searchLocationCoords);
+        },
+        () => resolve(null),
+        { enableHighAccuracy: false, maximumAge: 60000, timeout: 3500 }
+      );
+    }).finally(() => {
+      state.searchLocationPromise = null;
+    });
+  }
+  return state.searchLocationPromise;
+}
+
 function renderRouteSearchMessage(message) {
   const box = $('routeSearchResults');
   box.replaceChildren();
@@ -398,7 +434,7 @@ async function searchRouteAddress(query) {
   state.routeSearchController?.abort();
   state.routeSearchController = null;
 
-  if (cleanQuery.length < 3) {
+  if (cleanQuery.length < 2) {
     resultsBox.hidden = true;
     resultsBox.replaceChildren();
     return;
@@ -410,12 +446,19 @@ async function searchRouteAddress(query) {
 
   const controller = new AbortController();
   state.routeSearchController = controller;
-  renderRouteSearchMessage('Ищем подходящие адреса…');
+  renderRouteSearchMessage('Ищем ближайшие адреса…');
   try {
+    const location = await getLocationForSearch();
+    if (sequence !== state.routeSearchSequence) return;
     const response = await fetch('/api/geocode', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ initData: tg.initData, query: cleanQuery }),
+      body: JSON.stringify({
+        initData: tg.initData,
+        query: cleanQuery,
+        latitude: location?.latitude,
+        longitude: location?.longitude
+      }),
       cache: 'no-store',
       signal: controller.signal
     });
@@ -454,7 +497,7 @@ async function searchRouteAddress(query) {
 function scheduleRouteAddressSearch() {
   clearTimeout(state.routeSearchTimer);
   const query = $('routeSearchInput').value.trim();
-  if (query.length < 3) {
+  if (query.length < 2) {
     state.routeSearchSequence++;
     state.routeSearchController?.abort();
     state.routeSearchController = null;
@@ -469,7 +512,7 @@ function scheduleRouteAddressSearch() {
 
 $('routeSearchInput').addEventListener('input', scheduleRouteAddressSearch);
 $('routeSearchInput').addEventListener('focus', () => {
-  if ($('routeSearchInput').value.trim().length >= 3 && $('routeSearchResults').childElementCount) {
+  if ($('routeSearchInput').value.trim().length >= 2 && $('routeSearchResults').childElementCount) {
     $('routeSearchResults').hidden = false;
   }
 });
@@ -480,6 +523,10 @@ $('routeSearchInput').addEventListener('keydown', (event) => {
     $('routeSearchResults').hidden = true;
     $('routeSearchInput').blur();
   }
+});
+document.addEventListener('pointerdown', (event) => {
+  if (event.target.closest?.('.map-search') || event.target.closest?.('#routeSearchResults')) return;
+  $('routeSearchResults').hidden = true;
 });
 $('routeSearchForm').addEventListener('submit', (event) => {
   event.preventDefault();
