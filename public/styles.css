@@ -508,3 +508,35 @@ textarea::placeholder{color:var(--muted)}
   .map-search-results{left:10px;right:10px}
   .route-panel{left:8px;right:8px;padding:9px 10px calc(8px + env(safe-area-inset-bottom))}
 }
+
+
+/* Keep the address field clear of the zoom controls on narrow mobile screens. */
+.map-search{right:68px}
+.map-search-results{right:68px}
+@media(max-width:380px){
+  .map-search{right:66px}
+  .map-search-results{right:66px}
+}
+
+/* Replace the floating attribution info button with a small readable credit line. */
+.maplibregl-ctrl-bottom-left{
+  left:3px;
+  bottom:2px;
+}
+.maplibregl-ctrl-bottom-left .maplibregl-ctrl-attrib{
+  margin:0 0 3px 3px;
+  padding:2px 5px;
+  border-radius:6px;
+  background:color-mix(in srgb,var(--surface) 78%,transparent)!important;
+  color:var(--muted)!important;
+  font-size:8px!important;
+  line-height:1.25;
+  box-shadow:0 1px 5px rgba(20,35,55,.08);
+}
+.maplibregl-ctrl-bottom-left .maplibregl-ctrl-attrib a{
+  color:var(--muted)!important;
+}
+.maplibregl-ctrl-bottom-left .maplibregl-ctrl-attrib-inner{
+  display:block;
+  white-space:normal;
+}
