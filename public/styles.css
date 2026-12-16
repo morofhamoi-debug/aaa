@@ -450,3 +450,61 @@ textarea::placeholder{color:var(--muted)}
 @media(max-width:380px){.map-search{left:10px;right:10px}.placement-cancel{left:12px}.placement-confirm{right:12px}}
 
 .map-action[hidden]{display:none!important}
+
+
+/* Compact location-aware address suggestions and route summary. */
+.map-search{height:44px}
+.map-search-results{
+  top:62px;
+  max-height:190px;
+  max-height:min(190px,32%);
+  overflow:auto;
+  overscroll-behavior:contain;
+  border-radius:13px;
+}
+.map-search-result{
+  min-height:38px;
+  padding:9px 12px;
+  font-size:12px;
+  line-height:1.3;
+}
+.map-search-empty{padding:10px 12px}
+.route-panel{
+  left:10px;
+  right:10px;
+  bottom:calc(8px + env(safe-area-inset-bottom));
+  max-height:none;
+  padding:10px 12px calc(9px + env(safe-area-inset-bottom));
+  border-radius:17px;
+}
+.route-panel-head{align-items:center;gap:8px}
+.route-eyebrow{font-size:8px;margin:0 0 2px;letter-spacing:.7px}
+.route-destination{font-size:12px;line-height:1.25}
+.route-close{width:28px;height:28px;flex-basis:28px;border-radius:9px}
+.route-close svg{width:14px;height:14px}
+.route-panel .route-stats{
+  display:flex;
+  flex-direction:column;
+  align-items:flex-start;
+  gap:3px;
+  margin:6px 0 0;
+}
+.route-panel .route-stat{
+  display:flex;
+  flex-direction:row;
+  align-items:baseline;
+  gap:7px;
+}
+.route-panel .route-stat strong,
+.route-panel .route-time-stat strong{
+  font-size:14px;
+  line-height:1.15;
+  letter-spacing:-.2px;
+}
+.route-panel .route-stat span{font-size:9px}
+.route-panel .route-stat-divider{display:none}
+@media(max-width:380px){
+  .map-search{left:10px;right:10px;padding-left:12px}
+  .map-search-results{left:10px;right:10px}
+  .route-panel{left:8px;right:8px;padding:9px 10px calc(8px + env(safe-area-inset-bottom))}
+}
