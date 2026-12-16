@@ -497,3 +497,6 @@ textarea::placeholder{color:var(--muted)}
 }
 .map-home-button .brand,.map-home-button .subtitle{display:block}
 .tabbar{grid-template-columns:repeat(2,minmax(0,1fr))}
+
+/* Keep map provider credits out of the map viewport; the source remains documented in the app. */
+.maplibregl-ctrl-attrib{display:none!important}
