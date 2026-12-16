@@ -25,11 +25,13 @@
       <div class="map-wrap">
         <div id="map"></div>
         <div class="map-status" id="mapStatus" role="status">Загрузка карты…</div>
-        <button class="map-action" id="addMarkerBtn">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-          <span>Добавить метку</span>
+        <button class="map-action is-collapsed" id="addMarkerBtn" type="button" aria-label="Открыть добавление метки" aria-expanded="false">
+          <span class="map-action-menu" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg></span>
+          <span class="map-action-plus" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span>
+          <span class="map-action-label">Добавить метку</span>
         </button>
-        <div class="map-hint" id="mapHint" hidden>Нажмите на карту, чтобы выбрать место</div>
+        <div class="placement-cursor" id="placementCursor" hidden aria-hidden="true"><span class="placement-cursor-pulse"></span><span class="placement-cursor-dot"></span></div>
+        <div class="map-hint" id="mapHint" hidden>Перемещайте карту, чтобы выбрать точку</div>
       </div>
 
       <section class="sheet create-sheet" id="markerSheet" aria-label="Новая метка" hidden>
