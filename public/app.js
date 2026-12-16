@@ -32,7 +32,8 @@ const state = {
   map: null, placing: false, point: null, markers: new Map(), user: null, events: [],
   locationMarker: null, locationWatchId: null, locationStarted: false, hasInitialFix: false,
   chatMessages: [], chatTimer: null, chatLoading: false, chatSending: false, telegramVerified: false,
-  selectedEvent: null, eventsTimer: null, route: null, routeEventId: null, routeLoading: false
+  selectedEvent: null, eventsTimer: null, route: null, routeEventId: null, routeLoading: false,
+  contextPopup: null, longPressTimer: null, longPressStart: null
 };
 
 // Keep the Mini App viewport fixed. Map gestures remain enabled inside #map.
@@ -236,51 +237,6 @@ function formatRouteDuration(seconds) {
   return minutes + ' мин';
 }
 
-function routeArrivalTime(seconds) {
-  const arrival = new Date(Date.now() + seconds * 1000);
-  return new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit' }).format(arrival);
-}
-
-function routeStepSymbol(instruction) {
-  const value = (instruction || '').toLowerCase();
-  if (value.includes('налево')) return '↰';
-  if (value.includes('направо')) return '↱';
-  if (value.includes('развернитесь')) return '↶';
-  if (value.includes('съезд')) return '↗';
-  if (value.includes('прибыли')) return '◎';
-  return '↑';
-}
-
-function renderRouteSteps(steps) {
-  const container = $('routeSteps');
-  container.replaceChildren();
-  const visibleSteps = Array.isArray(steps) ? steps.filter((step) => step.instruction).slice(0, 8) : [];
-  if (!visibleSteps.length) {
-    const empty = document.createElement('div');
-    empty.className = 'route-step-empty';
-    empty.textContent = 'Маршрут построен. Следуйте синей линии на карте.';
-    container.append(empty);
-    return;
-  }
-  for (const step of visibleSteps) {
-    const row = document.createElement('div');
-    row.className = 'route-step';
-    const symbol = document.createElement('span');
-    symbol.className = 'route-step-symbol';
-    symbol.textContent = routeStepSymbol(step.instruction);
-    const instruction = document.createElement('span');
-    instruction.className = 'route-step-instruction';
-    instruction.textContent = step.instruction;
-    const distance = document.createElement('span');
-    distance.className = 'route-step-distance';
-    distance.textContent = step.distance >= 1000
-      ? formatRouteDistance(step.distance)
-      : step.distance >= 40 ? Math.round(step.distance / 10) * 10 + ' м' : '';
-    row.append(symbol, instruction, distance);
-    container.append(row);
-  }
-}
-
 function ensureRouteLayers() {
   if (!state.map || !state.map.isStyleLoaded() || !state.route?.geometry) return;
   const feature = {
@@ -353,9 +309,14 @@ function getCurrentPositionForRoute() {
   });
 }
 
-async function buildRouteToSelectedEvent() {
-  const event = state.selectedEvent;
-  if (!event || !tg?.initData || state.routeLoading) return;
+async function buildRouteToPoint(destination, destinationLabel = 'Выбранная точка') {
+  if (!destination || !tg?.initData || state.routeLoading) return;
+  const latitude = Number(destination.latitude);
+  const longitude = Number(destination.longitude);
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude) || Math.abs(latitude) > 90 || Math.abs(longitude) > 180) {
+    showStatus('Не удалось определить точку назначения.');
+    return;
+  }
   const button = $('buildRouteBtn');
   const label = button.querySelector('span');
   state.routeLoading = true;
@@ -363,8 +324,9 @@ async function buildRouteToSelectedEvent() {
   label.textContent = 'Определяем местоположение…';
   try {
     const position = await getCurrentPositionForRoute();
-    const { latitude, longitude } = position.coords;
-    if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
+    const originLatitude = position.coords.latitude;
+    const originLongitude = position.coords.longitude;
+    if (!Number.isFinite(originLatitude) || !Number.isFinite(originLongitude)) {
       throw new Error('Не удалось определить координаты вашего устройства.');
     }
     updateCurrentLocation(position, false);
@@ -374,10 +336,10 @@ async function buildRouteToSelectedEvent() {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
         initData: tg.initData,
-        originLatitude: latitude,
-        originLongitude: longitude,
-        destinationLatitude: Number(event.latitude),
-        destinationLongitude: Number(event.longitude)
+        originLatitude,
+        originLongitude,
+        destinationLatitude: latitude,
+        destinationLongitude: longitude
       }),
       cache: 'no-store'
     });
@@ -386,14 +348,12 @@ async function buildRouteToSelectedEvent() {
     if (!data.route?.geometry?.coordinates?.length) throw new Error('Сервис не вернул линию маршрута.');
 
     state.route = data.route;
-    state.routeEventId = event.id;
-    $('routeDestination').textContent = (event.description || 'Метка на карте').replace(/\s+/g, ' ').slice(0, 90);
+    state.routeEventId = null;
+    $('routeDestination').textContent = String(destinationLabel || 'Выбранная точка').replace(/\\s+/g, ' ').slice(0, 90);
     $('routeDuration').textContent = '≈ ' + formatRouteDuration(Number(data.route.duration));
     $('routeDistance').textContent = formatRouteDistance(Number(data.route.distance));
-    $('routeArrival').textContent = 'Прибытие около ' + routeArrivalTime(Number(data.route.duration));
-    $('routeSteps').setAttribute('aria-busy', 'false');
-    renderRouteSteps(data.route.steps);
     $('detailSheet').hidden = true;
+    $('routeSearchResults').hidden = true;
     $('routePanel').hidden = false;
     $('map').parentElement.classList.add('has-route');
     ensureRouteLayers();
@@ -408,8 +368,102 @@ async function buildRouteToSelectedEvent() {
   }
 }
 
+async function buildRouteToSelectedEvent() {
+  const event = state.selectedEvent;
+  if (!event) return;
+  await buildRouteToPoint(
+    { latitude: event.latitude, longitude: event.longitude },
+    event.description || 'Метка на карте'
+  );
+}
+
 $('buildRouteBtn').addEventListener('click', buildRouteToSelectedEvent);
 $('closeRouteBtn').addEventListener('click', clearRoute);
+
+async function searchRouteAddress(query) {
+  const cleanQuery = String(query || '').trim();
+  const resultsBox = $('routeSearchResults');
+  if (cleanQuery.length < 3) {
+    showStatus('Введите адрес или название места.');
+    return;
+  }
+  if (!tg?.initData) {
+    showStatus('Откройте приложение через Telegram, чтобы построить маршрут.');
+    return;
+  }
+  resultsBox.hidden = false;
+  resultsBox.replaceChildren();
+  const loading = document.createElement('div');
+  loading.className = 'map-search-empty';
+  loading.textContent = 'Ищем место…';
+  resultsBox.append(loading);
+  try {
+    const response = await fetch('/api/geocode', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ initData: tg.initData, query: cleanQuery }),
+      cache: 'no-store'
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || 'Не удалось найти адрес.');
+    resultsBox.replaceChildren();
+    const results = Array.isArray(data.results) ? data.results : [];
+    if (!results.length) {
+      const empty = document.createElement('div');
+      empty.className = 'map-search-empty';
+      empty.textContent = 'Ничего не найдено. Попробуйте уточнить адрес.';
+      resultsBox.append(empty);
+      return;
+    }
+    for (const result of results) {
+      const item = document.createElement('button');
+      item.type = 'button';
+      item.className = 'map-search-result';
+      item.textContent = result.label;
+      item.addEventListener('click', () => {
+        $('routeSearchInput').value = result.label;
+        resultsBox.hidden = true;
+        buildRouteToPoint({ latitude: result.latitude, longitude: result.longitude }, result.label);
+      });
+      resultsBox.append(item);
+    }
+  } catch (error) {
+    resultsBox.replaceChildren();
+    const failed = document.createElement('div');
+    failed.className = 'map-search-empty';
+    failed.textContent = error.message || 'Ошибка поиска адреса.';
+    resultsBox.append(failed);
+  }
+}
+
+$('routeSearchForm').addEventListener('submit', (event) => {
+  event.preventDefault();
+  searchRouteAddress($('routeSearchInput').value);
+});
+
+function showMapPointMenu(lngLat) {
+  if (!state.map || state.placing || !lngLat) return;
+  state.contextPopup?.remove();
+  const content = document.createElement('div');
+  content.className = 'map-point-menu';
+  const action = document.createElement('button');
+  action.type = 'button';
+  action.className = 'map-point-route';
+  action.textContent = 'Построить маршрут';
+  action.addEventListener('click', () => {
+    state.contextPopup?.remove();
+    state.contextPopup = null;
+    buildRouteToPoint(
+      { latitude: lngLat.lat, longitude: lngLat.lng },
+      'Выбранная точка на карте'
+    );
+  });
+  content.append(action);
+  state.contextPopup = new maplibregl.Popup({ closeButton: true, closeOnClick: true, offset: 18 })
+    .setLngLat(lngLat)
+    .setDOMContent(content)
+    .addTo(state.map);
+}
 
 function createCurrentLocationMarker() {
   const root = document.createElement('div');
@@ -519,6 +573,36 @@ try {
     cooperativeGestures: false
   });
   state.map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
+  const mapCanvas = state.map.getCanvasContainer();
+  mapCanvas.addEventListener('pointerdown', (event) => {
+    if (event.pointerType !== 'touch' && event.button !== 0) return;
+    clearTimeout(state.longPressTimer);
+    state.longPressStart = { x: event.clientX, y: event.clientY, triggered: false };
+    state.longPressTimer = setTimeout(() => {
+      if (!state.longPressStart) return;
+      state.longPressStart.triggered = true;
+      const rect = mapCanvas.getBoundingClientRect();
+      const point = [state.longPressStart.x - rect.left, state.longPressStart.y - rect.top];
+      showMapPointMenu(state.map.unproject(point));
+    }, 650);
+  }, { passive: true });
+  mapCanvas.addEventListener('pointermove', (event) => {
+    if (!state.longPressStart) return;
+    if (Math.hypot(event.clientX - state.longPressStart.x, event.clientY - state.longPressStart.y) > 10) {
+      clearTimeout(state.longPressTimer);
+      state.longPressStart = null;
+    }
+  }, { passive: true });
+  const clearLongPress = () => {
+    clearTimeout(state.longPressTimer);
+    state.longPressStart = null;
+  };
+  mapCanvas.addEventListener('pointerup', clearLongPress, { passive: true });
+  mapCanvas.addEventListener('pointercancel', clearLongPress, { passive: true });
+  state.map.on('contextmenu', (event) => {
+    event.preventDefault?.();
+    showMapPointMenu(event.lngLat);
+  });
   state.map.on('load', () => {
     status.textContent = 'Карта готова';
     setTimeout(() => status.classList.remove('visible'), 1800);
@@ -556,11 +640,15 @@ $('locateBtn').addEventListener('click', startLocation);
 
 function setMapActionMode(mode) {
   const button = $('addMarkerBtn');
+  const placing = mode === 'placing';
+  button.hidden = placing;
+  $('cancelPlacementBtn').hidden = !placing;
+  $('confirmPlacementBtn').hidden = !placing;
   button.classList.toggle('is-collapsed', mode === 'collapsed');
   button.classList.toggle('is-expanded', mode === 'expanded');
-  button.classList.toggle('is-placing', mode === 'placing');
+  button.classList.toggle('is-placing', placing);
   button.setAttribute('aria-expanded', String(mode !== 'collapsed'));
-  button.setAttribute('aria-label', mode === 'placing' ? 'Подтвердить место' : mode === 'expanded' ? 'Добавить метку' : 'Открыть добавление метки');
+  button.setAttribute('aria-label', mode === 'expanded' ? 'Добавить метку' : 'Открыть меню');
 }
 
 function cancelMarkerPlacement() {
@@ -608,16 +696,14 @@ function confirmMarkerPlacement() {
 
 $('addMarkerBtn').addEventListener('click', () => {
   const button = $('addMarkerBtn');
-  if (state.placing) {
-    confirmMarkerPlacement();
-    return;
-  }
   if (button.classList.contains('is-collapsed')) {
     setMapActionMode('expanded');
     return;
   }
   beginMarkerPlacement();
 });
+$('cancelPlacementBtn').addEventListener('click', cancelMarkerPlacement);
+$('confirmPlacementBtn').addEventListener('click', confirmMarkerPlacement);
 
 function closeCreateSheet() {
   $('markerSheet').hidden = true;
