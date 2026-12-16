@@ -19,7 +19,8 @@ const $ = (id) => document.getElementById(id);
 const views = ['mapView', 'chatView', 'profileView'];
 const state = {
   map: null, placing: false, point: null, markers: new Map(), user: null, events: [],
-  locationMarker: null, locationWatchId: null, locationStarted: false, hasInitialFix: false
+  locationMarker: null, locationWatchId: null, locationStarted: false, hasInitialFix: false,
+  chatMessages: [], chatTimer: null, chatLoading: false, chatSending: false
 };
 
 // Keep the Mini App viewport fixed. Map gestures remain enabled inside #map.
@@ -45,6 +46,12 @@ document.querySelectorAll('.tab').forEach((button) => {
     document.querySelectorAll('.tab').forEach((item) => item.classList.toggle('active', item === button));
     views.forEach((id) => $(id).classList.toggle('active', id === button.dataset.tab));
     if (button.dataset.tab === 'mapView') setTimeout(() => state.map?.resize(), 80);
+    if (button.dataset.tab === 'chatView') {
+      loadChatMessages();
+      if (!state.chatTimer) state.chatTimer = setInterval(() => {
+        if ($('chatView').classList.contains('active')) loadChatMessages(true);
+      }, 5000);
+    }
   });
 });
 
@@ -306,6 +313,117 @@ $('saveMarker').addEventListener('click', async () => {
   } finally {
     button.disabled = false;
     button.textContent = 'Опубликовать';
+  }
+});
+
+function renderChatMessages(messages, preserveScroll = true) {
+  const container = $('chatMessages');
+  const nearBottom = container.scrollHeight - container.scrollTop - container.clientHeight < 90;
+  const previousLast = state.chatMessages.at(-1)?.id;
+  state.chatMessages = messages;
+  container.replaceChildren();
+  if (!messages.length) {
+    const empty = document.createElement('div');
+    empty.className = 'chat-state';
+    empty.textContent = 'Пока сообщений нет. Начните общение первым.';
+    container.append(empty);
+  } else {
+    for (const item of messages) {
+      const row = document.createElement('article');
+      row.className = 'chat-message' + (String(item.author_telegram_id) === String(state.user?.id) ? ' own' : '');
+      const avatar = document.createElement('div');
+      avatar.className = 'chat-avatar';
+      if (item.author_photo_url) {
+        const image = document.createElement('img');
+        image.src = item.author_photo_url;
+        image.alt = '';
+        image.referrerPolicy = 'no-referrer';
+        image.onerror = () => { avatar.textContent = (item.author_name || 'М').trim().slice(0,1).toUpperCase(); };
+        avatar.append(image);
+      } else avatar.textContent = (item.author_name || 'М').trim().slice(0,1).toUpperCase();
+      const content = document.createElement('div');
+      content.className = 'chat-message-content';
+      const meta = document.createElement('div');
+      meta.className = 'chat-message-meta';
+      const name = document.createElement('span');
+      name.className = 'chat-author';
+      name.textContent = item.author_telegram_id && String(item.author_telegram_id) === String(state.user?.id) ? 'Вы' : (item.author_name || 'Пользователь');
+      const time = document.createElement('time');
+      time.textContent = formatChatTime(item.created_at);
+      meta.append(name, time);
+      const text = document.createElement('p');
+      text.className = 'chat-bubble';
+      text.textContent = item.message || '';
+      content.append(meta, text);
+      row.append(avatar, content);
+      container.append(row);
+    }
+  }
+  if (!preserveScroll || nearBottom || previousLast !== messages.at(-1)?.id) container.scrollTop = container.scrollHeight;
+  const count = $('chatMessageCount');
+  if (count) count.textContent = String(messages.length);
+}
+function formatChatTime(value) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  return new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit' }).format(date);
+}
+async function loadChatMessages(silent = false) {
+  if (state.chatLoading || !tg?.initData) {
+    if (!tg?.initData && !silent) $('chatState').textContent = 'Откройте приложение через Telegram, чтобы писать в общий чат.';
+    return;
+  }
+  state.chatLoading = true;
+  try {
+    const response = await fetch('/api/chat/messages', {
+      headers: { 'x-telegram-init-data': tg.initData },
+      cache: 'no-store'
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'Не удалось загрузить чат.');
+    renderChatMessages(Array.isArray(data.messages) ? data.messages : []);
+    const myMessages = state.chatMessages.filter((item) => String(item.author_telegram_id) === String(state.user?.id)).length;
+    if ($('myMessagesCount')) $('myMessagesCount').textContent = String(myMessages);
+  } catch (error) {
+    if (!silent) {
+      const container = $('chatMessages');
+      const notice = document.createElement('div');
+      notice.className = 'chat-state';
+      notice.textContent = error.message || 'Ошибка загрузки чата.';
+      container.replaceChildren(notice);
+    }
+  } finally { state.chatLoading = false; }
+}
+$('chatInput').addEventListener('input', () => {
+  $('chatSend').disabled = !$('chatInput').value.trim() || state.chatSending;
+  $('chatInput').style.height = 'auto';
+  $('chatInput').style.height = Math.min($('chatInput').scrollHeight, 112) + 'px';
+});
+$('chatForm').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const input = $('chatInput');
+  const message = input.value.trim();
+  if (!message || state.chatSending) return;
+  if (!tg?.initData) return showStatus('Откройте приложение через Telegram, чтобы отправлять сообщения');
+  state.chatSending = true;
+  $('chatSend').disabled = true;
+  try {
+    const response = await fetch('/api/chat/messages', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ initData: tg.initData, message })
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'Не удалось отправить сообщение.');
+    input.value = '';
+    input.style.height = 'auto';
+    renderChatMessages([...state.chatMessages, data.message], false);
+  } catch (error) {
+    showStatus(error.message || 'Ошибка отправки сообщения');
+  } finally {
+    state.chatSending = false;
+    $('chatSend').disabled = !input.value.trim();
+    input.focus();
   }
 });
 

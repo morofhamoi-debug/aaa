@@ -53,9 +53,15 @@
       </section>
     </section>
 
-    <section class="view" id="chatView">
-      <div class="section-heading"><h1>Общий чат</h1><p>Общение участников сообщества</p></div>
-      <div class="chat-empty"><div class="empty-icon"><svg viewBox="0 0 24 24"><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H6l-3 2v-6.5A7.5 7.5 0 1 1 20 11.5Z"/></svg></div><h2>Чат скоро появится</h2><p>Сейчас мы сосредоточены на общей карте и публикации меток.</p></div>
+    <section class="view chat-view" id="chatView">
+      <div class="section-heading chat-heading"><div><h1>Общий чат</h1><p>Общение участников сообщества</p></div><span class="chat-online-dot" aria-label="Общий чат"></span></div>
+      <div class="chat-messages" id="chatMessages" role="log" aria-live="polite" aria-relevant="additions text">
+        <div class="chat-state" id="chatState">Загрузка сообщений…</div>
+      </div>
+      <form class="chat-composer" id="chatForm">
+        <textarea id="chatInput" maxlength="1000" rows="1" placeholder="Написать сообщение…" aria-label="Текст сообщения"></textarea>
+        <button class="chat-send" id="chatSend" type="submit" aria-label="Отправить сообщение" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 4 17 8-17 8 3-8-3-8Z"/><path d="M7 12h14"/></svg></button>
+      </form>
     </section>
 
     <section class="view" id="profileView">
@@ -64,7 +70,7 @@
         <div class="avatar" id="avatar">М</div>
         <div class="profile-name" id="profileName">Загрузка профиля…</div>
         <div class="profile-username" id="profileUsername">Telegram</div>
-        <div class="profile-grid"><div><b id="myMarkersCount">0</b><span>Метки</span></div><div><b>0</b><span>Сообщения</span></div><div><b>0</b><span>Подтверждения</span></div></div>
+        <div class="profile-grid"><div><b id="myMarkersCount">0</b><span>Метки</span></div><div><b id="myMessagesCount">0</b><span>Мои сообщения</span></div><div><b>0</b><span>Подтверждения</span></div></div>
       </div>
       <div class="profile-note" id="authNote">Данные профиля загружаются из Telegram.</div>
     </section>

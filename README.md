@@ -46,3 +46,12 @@ npm start
 - Map position, zoom, rotation and existing event markers are preserved when the appearance changes.
 - Floating zoom controls and the primary map action use a navigation-inspired visual treatment.
 - OpenFreeMap map data is based on OpenStreetMap; visible attribution is supplied by the style.
+
+
+## Общий чат
+- Общий чат доступен только после проверки подписи Telegram Mini App на сервере.
+- История последних 80 сообщений загружается из `metki_chat_messages`; новые сообщения обновляются с интервалом 5 секунд.
+- Сообщения ограничены 1000 символами, отправка ограничена по частоте.
+- Пользовательский текст выводится через textContent, не исполняется как HTML.
+- Таблица закрыта RLS от прямого доступа клиентов; чтение и запись выполняет сервер с service role key.
+- Для работы требуются `TELEGRAM_BOT_TOKEN`, `SUPABASE_URL` и `SUPABASE_SERVICE_ROLE_KEY` в Render.
