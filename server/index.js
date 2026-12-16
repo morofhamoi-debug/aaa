@@ -130,7 +130,7 @@ const server = http.createServer(async (req, res) => {
         method: 'POST',
         headers: { prefer: 'return=representation' },
         body: JSON.stringify({
-          author_telegram_id: user.id, description, latitude, longitude,
+          author_telegram_id: user.id, description, latitude, longitude, status: 'active',
           expires_at: new Date(Date.now() + 3 * 60 * 60 * 1000).toISOString()
         })
       });
