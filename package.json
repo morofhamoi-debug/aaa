@@ -3,6 +3,12 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "engines": {"node": ">=22"},
-  "scripts": {"start": "node server/index.js", "check": "node --check server/index.js && node --check server/telegram-auth.js && node --check public/app.js"}
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node server/index.js",
+    "check": "node --check server/index.js && node --check server/telegram-auth.js && node --check public/app.js && npm test",
+    "test": "node --test"
+  }
 }
