@@ -31,7 +31,7 @@ begin
       where message is null or message = ''''';
     execute 'alter table public.metki_chat_messages alter column body drop not null';
   end if;
-end $;
+end $$;
 
 update public.metki_chat_messages m
 set author_name = coalesce(nullif(m.author_name, ''), nullif(p.first_name, ''), 'Пользователь'),
