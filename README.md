@@ -30,3 +30,11 @@ npm start
 
 ## Безопасность
 Не публикуйте персональные данные, частные сведения или точное местоположение конкретных сотрудников. Добавляйте только общедоступную дорожную информацию. Сервер проверяет Telegram-подпись, длину описания, координаты и частоту публикаций.
+
+
+## Telegram profile and current location
+- On Mini App launch, Telegram user fields are rendered immediately from the WebApp payload and then verified server-side using signed `initData`.
+- First name, last name, username and Telegram avatar are shown in the Profile tab.
+- The arrow button requests browser geolocation. After permission, a live marker with the user's avatar is shown on the map and the map flies to zoom level 16.
+- Location updates stay in the browser and are not sent to Supabase or the application server.
+- Page-level pinch/double-tap zoom and scrolling are suppressed where supported; pinch and wheel zoom remain available inside the map itself.
