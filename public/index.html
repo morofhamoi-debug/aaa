@@ -27,7 +27,7 @@
         <div class="map-status" id="mapStatus" role="status">Загрузка карты…</div>
         <form class="map-search" id="routeSearchForm" role="search">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg>
-          <input id="routeSearchInput" type="search" autocomplete="off" placeholder="Куда едем?" aria-label="Адрес или место назначения">
+          <input id="routeSearchInput" type="search" autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="Куда едем?" aria-label="Адрес или место назначения" aria-autocomplete="list" aria-controls="routeSearchResults">
           <button type="submit" aria-label="Найти адрес"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 14 0M13 6l6 6-6 6"/></svg></button>
         </form>
         <div class="map-search-results" id="routeSearchResults" hidden></div>
