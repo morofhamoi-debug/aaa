@@ -146,32 +146,116 @@ const server = http.createServer(async (req, res) => {
       const body = await readJson(req, 8000);
       const user = authenticate(body.initData);
       if (!user) return send(res, 401, { error: 'Откройте приложение через Telegram.' });
+
       const query = typeof body.query === 'string' ? body.query.trim().slice(0, 160) : '';
-      if (query.length < 3) return send(res, 400, { error: 'Введите не менее трёх символов.' });
+      if (query.length < 2) return send(res, 400, { error: 'Введите хотя бы два символа.' });
       if (!limited('geocode-global', 1100)) {
         return send(res, 429, { error: 'Подождите секунду перед следующим поиском.' });
       }
+
+      const latitude = Number(body.latitude);
+      const longitude = Number(body.longitude);
+      const hasLocation = Number.isFinite(latitude) && Number.isFinite(longitude)
+        && Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180;
+
       const geocodeUrl = new URL('https://nominatim.openstreetmap.org/search');
       geocodeUrl.searchParams.set('format', 'jsonv2');
       geocodeUrl.searchParams.set('q', query);
-      geocodeUrl.searchParams.set('limit', '5');
+      geocodeUrl.searchParams.set('limit', '10');
       geocodeUrl.searchParams.set('accept-language', 'ru');
+      geocodeUrl.searchParams.set('countrycodes', 'ru');
+      geocodeUrl.searchParams.set('addressdetails', '1');
+      geocodeUrl.searchParams.set('dedupe', '1');
+
+      // Nominatim treats viewbox as a ranking preference while bounded=0
+      // still allows matching places elsewhere in Russia when no nearby match exists.
+      if (hasLocation) {
+        const longitudeDelta = Math.min(12, 4 / Math.max(0.25, Math.cos(latitude * Math.PI / 180)));
+        const west = Math.max(-180, longitude - longitudeDelta);
+        const east = Math.min(180, longitude + longitudeDelta);
+        const north = Math.min(85, latitude + 3);
+        const south = Math.max(-85, latitude - 3);
+        geocodeUrl.searchParams.set('viewbox', [west, north, east, south].join(','));
+        geocodeUrl.searchParams.set('bounded', '0');
+      }
+
       const geocodeResponse = await fetch(geocodeUrl, {
         headers: { accept: 'application/json', 'user-agent': 'MetkiTelegramMiniApp/1.0' },
         signal: AbortSignal.timeout(12000)
       });
-      if (!geocodeResponse.ok) throw Object.assign(new Error('Сервис поиска адресов временно недоступен.'), { status: 503 });
+      if (!geocodeResponse.ok) {
+        throw Object.assign(new Error('Сервис поиска адресов временно недоступен.'), { status: 503 });
+      }
+
       const matches = await geocodeResponse.json();
-      const results = (Array.isArray(matches) ? matches : []).map((item) => ({
-        label: String(item.display_name || '').slice(0, 220),
-        latitude: Number(item.lat),
-        longitude: Number(item.lon)
-      })).filter((item) => item.label && Number.isFinite(item.latitude) && Number.isFinite(item.longitude));
-      return send(res, 200, { results });
+      const distanceKm = (lat1, lon1, lat2, lon2) => {
+        const radians = (value) => value * Math.PI / 180;
+        const dLat = radians(lat2 - lat1);
+        const dLon = radians(lon2 - lon1);
+        const a = Math.sin(dLat / 2) ** 2
+          + Math.cos(radians(lat1)) * Math.cos(radians(lat2)) * Math.sin(dLon / 2) ** 2;
+        return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+      };
+
+      const seen = new Set();
+      const results = (Array.isArray(matches) ? matches : []).map((item) => {
+        const address = item.address || {};
+        const street = [
+          address.road,
+          address.pedestrian,
+          address.residential,
+          address.footway,
+          address.path,
+          address.cycleway,
+          address.square,
+          address.living_street
+        ].find((value) => typeof value === 'string' && value.trim());
+
+        const houseNumber = typeof address.house_number === 'string' ? address.house_number.trim() : '';
+        const city = [
+          address.city,
+          address.town,
+          address.village,
+          address.hamlet,
+          address.municipality,
+          address.locality
+        ].find((value) => typeof value === 'string' && value.trim()) || '';
+
+        const fallbackName = String(item.name || item.display_name || '').split(',')[0].trim();
+        const mainPart = street
+          ? [street.trim(), houseNumber].filter(Boolean).join(', ')
+          : (fallbackName || (houseNumber ? 'Дом ' + houseNumber : ''));
+        const labelParts = [mainPart, city].filter(Boolean);
+        const label = labelParts.filter((part, index) =>
+          index === 0 || part.toLocaleLowerCase('ru-RU') !== labelParts[0].toLocaleLowerCase('ru-RU')
+        ).join(', ');
+
+        const resultLatitude = Number(item.lat);
+        const resultLongitude = Number(item.lon);
+        return {
+          label,
+          latitude: resultLatitude,
+          longitude: resultLongitude,
+          distance: hasLocation && Number.isFinite(resultLatitude) && Number.isFinite(resultLongitude)
+            ? distanceKm(latitude, longitude, resultLatitude, resultLongitude)
+            : null
+        };
+      }).filter((item) => {
+        if (!item.label || !Number.isFinite(item.latitude) || !Number.isFinite(item.longitude)) return false;
+        const key = item.label.toLocaleLowerCase('ru-RU');
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+
+      if (hasLocation) results.sort((a, b) => a.distance - b.distance);
+      return send(res, 200, {
+        results: results.slice(0, 8).map(({ label, latitude, longitude }) => ({ label, latitude, longitude }))
+      });
     } catch (error) { return fail(res, error, 'Не удалось найти адрес.'); }
   }
 
-  if (req.method === 'POST' && url.pathname === '/api/route') {
+if (req.method === 'POST' && url.pathname === '/api/route') {
     try {
       const body = await readJson(req, 8000);
       const user = authenticate(body.initData);
