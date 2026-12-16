@@ -20,7 +20,7 @@ const views = ['mapView', 'chatView', 'profileView'];
 const state = {
   map: null, placing: false, point: null, markers: new Map(), user: null, events: [],
   locationMarker: null, locationWatchId: null, locationStarted: false, hasInitialFix: false,
-  chatMessages: [], chatTimer: null, chatLoading: false, chatSending: false
+  chatMessages: [], chatTimer: null, chatLoading: false, chatSending: false, telegramVerified: false
 };
 
 // Keep the Mini App viewport fixed. Map gestures remain enabled inside #map.
@@ -47,6 +47,7 @@ document.querySelectorAll('.tab').forEach((button) => {
     views.forEach((id) => $(id).classList.toggle('active', id === button.dataset.tab));
     if (button.dataset.tab === 'mapView') setTimeout(() => state.map?.resize(), 80);
     if (button.dataset.tab === 'chatView') {
+      updateChatAvailability();
       loadChatMessages();
       if (!state.chatTimer) state.chatTimer = setInterval(() => {
         if ($('chatView').classList.contains('active')) loadChatMessages(true);
@@ -62,6 +63,37 @@ const showStatus = (message) => {
   clearTimeout(showStatus.timer);
   showStatus.timer = setTimeout(() => status.classList.remove('visible'), 3000);
 };
+
+function setChatNotice(message = '', tone = 'info') {
+  const notice = $('chatNotice');
+  if (!notice) return;
+  notice.textContent = message;
+  notice.dataset.tone = tone;
+  notice.hidden = !message;
+}
+
+function updateChatAvailability() {
+  const hasInitData = Boolean(tg?.initData);
+  const input = $('chatInput');
+  const send = $('chatSend');
+  const enabled = hasInitData && state.telegramVerified;
+
+  input.disabled = !enabled;
+  input.placeholder = enabled ? 'Написать сообщение…' : 'Откройте чат через Telegram';
+  send.disabled = !enabled || !input.value.trim() || state.chatSending;
+
+  if (!hasInitData) {
+    setChatNotice('Чат доступен только внутри Telegram. Откройте «Метки» через кнопку Mini App в боте. Обычная ссылка в Safari не передаёт Telegram initData, поэтому отправка сообщений там заблокирована.', 'warning');
+  } else if (!state.telegramVerified && !state.chatAuthError) {
+    setChatNotice('Подтверждаем аккаунт Telegram…');
+  } else if (enabled) {
+    setChatNotice('');
+  }
+}
+
+function currentTelegramId() {
+  return state.user?.id ?? tg?.initDataUnsafe?.user?.id ?? null;
+}
 
 function initials(user) {
   return [user?.first_name, user?.last_name].filter(Boolean).map((part) => part.trim()[0]).join('').slice(0, 2).toUpperCase() || 'М';
@@ -330,7 +362,7 @@ function renderChatMessages(messages, preserveScroll = true) {
   } else {
     for (const item of messages) {
       const row = document.createElement('article');
-      row.className = 'chat-message' + (String(item.author_telegram_id) === String(state.user?.id) ? ' own' : '');
+      row.className = 'chat-message' + (String(item.author_telegram_id) === String(currentTelegramId()) ? ' own' : '');
       const avatar = document.createElement('div');
       avatar.className = 'chat-avatar';
       if (item.author_photo_url) {
@@ -368,9 +400,10 @@ function formatChatTime(value) {
   if (Number.isNaN(date.getTime())) return '';
   return new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit' }).format(date);
 }
-async function loadChatMessages(silent = false) {
-  if (state.chatLoading || !tg?.initData) {
-    if (!tg?.initData && !silent) $('chatState').textContent = 'Откройте приложение через Telegram, чтобы писать в общий чат.';
+async function loadChatMessages() {
+  if (state.chatLoading) return;
+  if (!tg?.initData) {
+    updateChatAvailability();
     return;
   }
   state.chatLoading = true;
@@ -379,23 +412,30 @@ async function loadChatMessages(silent = false) {
       headers: { 'x-telegram-init-data': tg.initData },
       cache: 'no-store'
     });
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error || 'Не удалось загрузить чат.');
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      if (response.status === 401) throw new Error('Telegram не подтвердил вход. Закройте приложение и откройте его через кнопку Mini App в боте.');
+      throw new Error(data.error || 'Не удалось загрузить чат.');
+    }
     renderChatMessages(Array.isArray(data.messages) ? data.messages : []);
-    const myMessages = state.chatMessages.filter((item) => String(item.author_telegram_id) === String(state.user?.id)).length;
+    const myMessages = state.chatMessages.filter((item) => String(item.author_telegram_id) === String(currentTelegramId())).length;
     if ($('myMessagesCount')) $('myMessagesCount').textContent = String(myMessages);
+    state.chatAuthError = false;
+    setChatNotice('');
   } catch (error) {
-    if (!silent) {
+    setChatNotice(error.message || 'Ошибка загрузки чата.', 'error');
+    if (!state.chatMessages.length) {
       const container = $('chatMessages');
+      container.replaceChildren();
       const notice = document.createElement('div');
       notice.className = 'chat-state';
-      notice.textContent = error.message || 'Ошибка загрузки чата.';
-      container.replaceChildren(notice);
+      notice.textContent = 'Не удалось загрузить сообщения.';
+      container.append(notice);
     }
   } finally { state.chatLoading = false; }
 }
 $('chatInput').addEventListener('input', () => {
-  $('chatSend').disabled = !$('chatInput').value.trim() || state.chatSending;
+  $('chatSend').disabled = !state.telegramVerified || !$('chatInput').value.trim() || state.chatSending;
   $('chatInput').style.height = 'auto';
   $('chatInput').style.height = Math.min($('chatInput').scrollHeight, 112) + 'px';
 });
@@ -404,7 +444,11 @@ $('chatForm').addEventListener('submit', async (event) => {
   const input = $('chatInput');
   const message = input.value.trim();
   if (!message || state.chatSending) return;
-  if (!tg?.initData) return showStatus('Откройте приложение через Telegram, чтобы отправлять сообщения');
+  if (!tg?.initData || !state.telegramVerified) {
+    updateChatAvailability();
+    setChatNotice('Сначала откройте «Метки» через кнопку Mini App в Telegram и дождитесь подтверждения аккаунта.', 'warning');
+    return;
+  }
   state.chatSending = true;
   $('chatSend').disabled = true;
   try {
@@ -413,16 +457,24 @@ $('chatForm').addEventListener('submit', async (event) => {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ initData: tg.initData, message })
     });
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error || 'Не удалось отправить сообщение.');
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      if (response.status === 401) throw new Error('Telegram не подтвердил вход. Перезапустите Mini App через кнопку бота.');
+      throw new Error(data.error || 'Не удалось отправить сообщение.');
+    }
+    if (!data.message?.id) throw new Error('Сервер не подтвердил сохранение сообщения. Попробуйте ещё раз.');
     input.value = '';
     input.style.height = 'auto';
-    renderChatMessages([...state.chatMessages, data.message], false);
+    const updated = [...state.chatMessages.filter((item) => item.id !== data.message.id), data.message];
+    renderChatMessages(updated, false);
+    const myMessages = updated.filter((item) => String(item.author_telegram_id) === String(currentTelegramId())).length;
+    if ($('myMessagesCount')) $('myMessagesCount').textContent = String(myMessages);
+    setChatNotice('');
   } catch (error) {
-    showStatus(error.message || 'Ошибка отправки сообщения');
+    setChatNotice(error.message || 'Ошибка отправки сообщения.', 'error');
   } finally {
     state.chatSending = false;
-    $('chatSend').disabled = !input.value.trim();
+    $('chatSend').disabled = !state.telegramVerified || !input.value.trim();
     input.focus();
   }
 });
@@ -432,6 +484,9 @@ async function initProfile() {
   const instantUser = tg?.initDataUnsafe?.user;
   if (instantUser) renderProfile(instantUser);
   if (!tg?.initData) {
+    state.telegramVerified = false;
+    state.chatAuthError = false;
+    updateChatAvailability();
     $('profileName').textContent = 'Гость';
     $('profileUsername').textContent = 'Откройте через Telegram';
     $('authNote').textContent = 'Для загрузки профиля и публикации меток откройте приложение через Telegram.';
@@ -445,7 +500,10 @@ async function initProfile() {
     });
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || 'Ошибка авторизации');
+    state.telegramVerified = true;
+    state.chatAuthError = false;
     renderProfile(data.user);
+    updateChatAvailability();
     $('authNote').textContent = 'Telegram-аккаунт подтверждён.';
     if (state.locationMarker && data.user.photo_url) {
       const element = state.locationMarker.getElement().querySelector('.current-user-avatar');
@@ -458,8 +516,13 @@ async function initProfile() {
       }
     }
   } catch (error) {
+    state.telegramVerified = false;
+    state.chatAuthError = true;
+    updateChatAvailability();
+    setChatNotice('Не удалось подтвердить Telegram. Откройте Mini App кнопкой бота. Если ошибка повторится даже внутри Telegram, нужно проверить TELEGRAM_BOT_TOKEN в Render: он должен относиться к тому же боту.', 'error');
     $('authNote').textContent = error.message || 'Не удалось подтвердить Telegram.';
   }
 }
 
+updateChatAvailability();
 initProfile();
