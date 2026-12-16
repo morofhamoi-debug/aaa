@@ -1,8 +1,18 @@
 const tg = window.Telegram?.WebApp;
 tg?.ready();
 tg?.expand();
-tg?.setHeaderColor?.('#f5f7fa');
-tg?.setBackgroundColor?.('#f5f7fa');
+const colorScheme = window.matchMedia('(prefers-color-scheme: dark)');
+const mapStyleForScheme = (dark) => dark
+  ? 'https://tiles.openfreemap.org/styles/dark'
+  : 'https://tiles.openfreemap.org/styles/positron';
+
+function applyAppTheme(dark) {
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#111820' : '#f5f7fa');
+  tg?.setHeaderColor?.(dark ? '#111820' : '#f5f7fa');
+  tg?.setBackgroundColor?.(dark ? '#111820' : '#f5f7fa');
+}
+applyAppTheme(colorScheme.matches);
 
 const $ = (id) => document.getElementById(id);
 const views = ['mapView', 'chatView', 'profileView'];
@@ -204,11 +214,7 @@ function startLocation() {
 try {
   state.map = new maplibregl.Map({
     container: 'map',
-    style: {
-      version: 8,
-      sources: { osm: { type: 'raster', tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'], tileSize: 256, attribution: '© OpenStreetMap contributors' } },
-      layers: [{ id: 'osm', type: 'raster', source: 'osm' }]
-    },
+    style: mapStyleForScheme(colorScheme.matches),
     center: [37.6173, 55.7558],
     zoom: 3.3,
     minZoom: 2,
@@ -220,9 +226,22 @@ try {
   });
   state.map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
   state.map.on('load', () => {
-    status.textContent = 'Россия · OpenStreetMap';
-    setTimeout(() => status.classList.remove('visible'), 2400);
+    status.textContent = 'Карта готова';
+    setTimeout(() => status.classList.remove('visible'), 1800);
     loadEvents();
+  });
+
+  // Keep the basemap and surrounding interface in sync with the device appearance.
+  colorScheme.addEventListener('change', (event) => {
+    const center = state.map.getCenter();
+    const zoom = state.map.getZoom();
+    const bearing = state.map.getBearing();
+    const pitch = state.map.getPitch();
+    applyAppTheme(event.matches);
+    state.map.setStyle(mapStyleForScheme(event.matches));
+    state.map.once('style.load', () => {
+      state.map.jumpTo({ center, zoom, bearing, pitch });
+    });
   });
   state.map.on('click', (event) => {
     if (!state.placing) return;
