@@ -52,6 +52,8 @@ const authenticate = (initData) => {
   const user = validateTelegramInitData(initData, process.env.TELEGRAM_BOT_TOKEN);
   return user?.id ? user : null;
 };
+const isUuid = (value) => typeof value === 'string'
+  && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 const upsertProfile = async (user) => {
   await supabaseRequest('metki_profiles?on_conflict=telegram_id', {
     method: 'POST',
@@ -98,6 +100,47 @@ const server = http.createServer(async (req, res) => {
     } catch (error) { return fail(res, error, 'Не удалось загрузить метки.'); }
   }
 
+
+  if (req.method === 'POST' && url.pathname === '/api/events/delete') {
+    try {
+      const body = await readJson(req, 8000);
+      const user = authenticate(body.initData);
+      if (!user) return send(res, 401, { error: 'Подтвердите вход через Telegram.' });
+      if (!isUuid(body.eventId)) return send(res, 400, { error: 'Некорректная метка.' });
+      const deleted = await supabaseRequest(
+        'metki_events?id=eq.' + encodeURIComponent(body.eventId)
+          + '&author_telegram_id=eq.' + encodeURIComponent(user.id)
+          + '&status=eq.active',
+        { method: 'DELETE', headers: { prefer: 'return=representation' } }
+      );
+      if (!deleted?.length) return send(res, 404, { error: 'Метка не найдена или уже удалена.' });
+      return send(res, 200, { deleted: true, eventId: body.eventId });
+    } catch (error) { return fail(res, error, 'Не удалось удалить метку.'); }
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/events/report') {
+    try {
+      const body = await readJson(req, 8000);
+      const user = authenticate(body.initData);
+      if (!user) return send(res, 401, { error: 'Подтвердите вход через Telegram.' });
+      if (!isUuid(body.eventId)) return send(res, 400, { error: 'Некорректная метка.' });
+      if (!limited('report:' + user.id, 1000)) return send(res, 429, { error: 'Подождите секунду перед следующей жалобой.' });
+      await upsertProfile(user);
+      const rows = await supabaseRequest('rpc/record_metki_event_report', {
+        method: 'POST',
+        body: JSON.stringify({ p_event_id: body.eventId, p_reporter_telegram_id: user.id })
+      });
+      const result = rows?.[0];
+      if (!result || !result.report_count) return send(res, 404, { error: 'Метка уже удалена или больше неактивна.' });
+      if (result.is_author) return send(res, 403, { error: 'Нельзя пожаловаться на собственную метку.' });
+      return send(res, 200, {
+        reported: Boolean(result.inserted),
+        alreadyReported: !Boolean(result.inserted),
+        removed: Boolean(result.removed)
+      });
+    } catch (error) { return fail(res, error, 'Не удалось отправить жалобу.'); }
+  }
+
   if (req.method === 'POST' && url.pathname === '/api/session') {
     try {
       const body = await readJson(req);
@@ -131,7 +174,7 @@ const server = http.createServer(async (req, res) => {
         headers: { prefer: 'return=representation' },
         body: JSON.stringify({
           author_telegram_id: user.id, description, latitude, longitude, status: 'active',
-          expires_at: new Date(Date.now() + 3 * 60 * 60 * 1000).toISOString()
+          expires_at: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString()
         })
       });
       return send(res, 201, { event: rows?.[0] });
@@ -143,16 +186,38 @@ const server = http.createServer(async (req, res) => {
       const body = await readJson(req, 8000);
       const user = authenticate(body.initData);
       if (!user) return send(res, 401, { error: 'Сессия Telegram недействительна. Перезапустите Mini App из Telegram.' });
-      const rows = await supabaseRequest('metki_chat_messages?select=id,author_telegram_id,author_name,author_username,author_photo_url,message,created_at&order=created_at.desc&limit=80');
+      const rows = await supabaseRequest('metki_chat_messages?select=id,author_telegram_id,author_name,author_username,author_photo_url,message,created_at,deleted_at&order=created_at.desc&limit=80');
       return send(res, 200, { messages: (rows || []).reverse() });
     } catch (error) { return fail(res, error, 'Не удалось загрузить сообщения.'); }
+  }
+
+
+  if (req.method === 'POST' && url.pathname === '/api/chat/messages/delete') {
+    try {
+      const body = await readJson(req, 8000);
+      const user = authenticate(body.initData);
+      if (!user) return send(res, 401, { error: 'Откройте чат через Telegram.' });
+      if (!isUuid(body.messageId)) return send(res, 400, { error: 'Некорректное сообщение.' });
+      const rows = await supabaseRequest(
+        'metki_chat_messages?id=eq.' + encodeURIComponent(body.messageId)
+          + '&author_telegram_id=eq.' + encodeURIComponent(user.id)
+          + '&deleted_at=is.null',
+        {
+          method: 'PATCH',
+          headers: { prefer: 'return=representation' },
+          body: JSON.stringify({ message: 'Сообщение удалено', deleted_at: new Date().toISOString() })
+        }
+      );
+      if (!rows?.length) return send(res, 404, { error: 'Сообщение не найдено или уже удалено.' });
+      return send(res, 200, { message: rows[0] });
+    } catch (error) { return fail(res, error, 'Не удалось удалить сообщение.'); }
   }
 
   if (req.method === 'GET' && url.pathname === '/api/chat/messages') {
     try {
       const user = authenticate(req.headers['x-telegram-init-data']);
       if (!user) return send(res, 401, { error: 'Откройте чат через Telegram.' });
-      const rows = await supabaseRequest('metki_chat_messages?select=id,author_telegram_id,author_name,author_username,author_photo_url,message,created_at&order=created_at.desc&limit=80');
+      const rows = await supabaseRequest('metki_chat_messages?select=id,author_telegram_id,author_name,author_username,author_photo_url,message,created_at,deleted_at&order=created_at.desc&limit=80');
       return send(res, 200, { messages: (rows || []).reverse() });
     } catch (error) { return fail(res, error, 'Не удалось загрузить сообщения.'); }
   }

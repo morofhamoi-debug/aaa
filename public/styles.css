@@ -296,3 +296,30 @@ textarea::placeholder{color:var(--muted)}
   .map-action.is-collapsed{left:16.6667%}
   .map-hint{max-width:calc(100% - 28px);white-space:normal;text-align:center}
 }
+
+
+/* Ownership and moderation controls. */
+.detail-actions{display:flex;gap:9px;margin-top:17px}
+.detail-action{
+  min-height:42px;display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  padding:0 14px;border:1px solid var(--line);border-radius:13px;
+  background:var(--surface-soft);color:var(--text);font:inherit;font-size:12px;font-weight:700;
+  transition:background .18s ease,transform .18s ease,opacity .18s ease;
+}
+.detail-action svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.detail-action:active{transform:scale(.97)}
+.detail-action:disabled{opacity:.55}
+.detail-action[hidden]{display:none!important}
+.detail-action.report-action{background:var(--surface-soft);color:var(--text)}
+.detail-action.delete-action{background:#fff1f1;color:#b42318;border-color:#f5d2d0}
+:root[data-theme="dark"] .detail-action.delete-action{background:#3a2528;color:#ffaaa5;border-color:#674044}
+
+.chat-delete-message{
+  width:24px;height:24px;padding:0;display:inline-grid;place-items:center;
+  border:0;border-radius:7px;background:transparent;color:var(--muted);opacity:.72;cursor:pointer;
+}
+.chat-delete-message:active{background:var(--surface-soft);opacity:1}
+.chat-delete-message:disabled{opacity:.35}
+.chat-delete-message svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.chat-bubble.is-deleted{color:var(--muted)!important;background:var(--surface-soft)!important;box-shadow:none!important;font-style:italic}
+:root[data-theme="dark"] .chat-bubble.is-deleted{background:var(--surface-soft)!important;color:var(--muted)!important}

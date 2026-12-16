@@ -20,7 +20,8 @@ const views = ['mapView', 'chatView', 'profileView'];
 const state = {
   map: null, placing: false, point: null, markers: new Map(), user: null, events: [],
   locationMarker: null, locationWatchId: null, locationStarted: false, hasInitialFix: false,
-  chatMessages: [], chatTimer: null, chatLoading: false, chatSending: false, telegramVerified: false
+  chatMessages: [], chatTimer: null, chatLoading: false, chatSending: false, telegramVerified: false,
+  selectedEvent: null, eventsTimer: null
 };
 
 // Keep the Mini App viewport fixed. Map gestures remain enabled inside #map.
@@ -46,7 +47,10 @@ document.querySelectorAll('.tab').forEach((button) => {
     document.querySelectorAll('.tab').forEach((item) => item.classList.toggle('active', item === button));
     views.forEach((id) => $(id).classList.toggle('active', id === button.dataset.tab));
     if (button.dataset.tab !== 'mapView' && state.placing) cancelMarkerPlacement();
-    if (button.dataset.tab === 'mapView') setTimeout(() => state.map?.resize(), 80);
+    if (button.dataset.tab === 'mapView') {
+      setTimeout(() => state.map?.resize(), 80);
+      loadEvents();
+    }
     if (button.dataset.tab === 'chatView') {
       updateChatAvailability();
       loadChatMessages();
@@ -137,8 +141,18 @@ function markerElement() {
 
 function openDetails(event) {
   if (state.placing) cancelMarkerPlacement();
+  state.selectedEvent = event;
   $('detailDescription').textContent = event.description || 'Описание отсутствует.';
   $('detailTime').textContent = formatTime(event.created_at);
+  const ownEvent = String(event.author_telegram_id) === String(currentTelegramId());
+  const canAct = Boolean(tg?.initData);
+  const reportButton = $('reportEventBtn');
+  const deleteButton = $('deleteEventBtn');
+  reportButton.hidden = !canAct || ownEvent;
+  deleteButton.hidden = !canAct || !ownEvent;
+  reportButton.disabled = false;
+  reportButton.querySelector('span').textContent = 'Пожаловаться';
+  deleteButton.disabled = false;
   $('detailSheet').hidden = false;
   $('markerSheet').hidden = true;
 }
@@ -167,8 +181,20 @@ async function loadEvents() {
     const response = await fetch('/api/events');
     if (!response.ok) throw new Error('Не удалось загрузить метки');
     const data = await response.json();
-    state.events = Array.isArray(data.events) ? data.events : [];
+    const activeEvents = Array.isArray(data.events) ? data.events : [];
+    const activeIds = new Set(activeEvents.map((event) => event.id));
+    for (const [id, marker] of state.markers) {
+      if (!activeIds.has(id)) {
+        marker.remove();
+        state.markers.delete(id);
+      }
+    }
+    state.events = activeEvents;
     state.events.forEach(addMapMarker);
+    if (state.selectedEvent && !activeIds.has(state.selectedEvent.id)) {
+      state.selectedEvent = null;
+      $('detailSheet').hidden = true;
+    }
     updateMyMarkerCount();
   } catch (error) {
     showStatus(error.message || 'Ошибка загрузки меток');
@@ -271,6 +297,11 @@ try {
     status.textContent = 'Карта готова';
     setTimeout(() => status.classList.remove('visible'), 1800);
     loadEvents();
+    if (!state.eventsTimer) {
+      state.eventsTimer = setInterval(() => {
+        if ($('mapView').classList.contains('active')) loadEvents();
+      }, 15000);
+    }
   });
 
   // Keep the basemap and surrounding interface in sync with the device appearance.
@@ -364,7 +395,78 @@ function closeCreateSheet() {
   cancelMarkerPlacement();
 }
 $('cancelMarker').addEventListener('click', closeCreateSheet);
-$('closeDetails').addEventListener('click', () => { $('detailSheet').hidden = true; });
+$('closeDetails').addEventListener('click', () => {
+  $('detailSheet').hidden = true;
+  state.selectedEvent = null;
+});
+
+async function deleteSelectedEvent() {
+  const event = state.selectedEvent;
+  if (!event || !tg?.initData) return;
+  if (!window.confirm('Удалить свою метку? Она исчезнет с карты у всех пользователей.')) return;
+  const button = $('deleteEventBtn');
+  button.disabled = true;
+  try {
+    const response = await fetch('/api/events/delete', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ initData: tg.initData, eventId: event.id })
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || 'Не удалось удалить метку.');
+    state.markers.get(event.id)?.remove();
+    state.markers.delete(event.id);
+    state.events = state.events.filter((item) => item.id !== event.id);
+    state.selectedEvent = null;
+    $('detailSheet').hidden = true;
+    updateMyMarkerCount();
+    showStatus('Метка удалена');
+  } catch (error) {
+    showStatus(error.message || 'Ошибка удаления метки');
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function reportSelectedEvent() {
+  const event = state.selectedEvent;
+  if (!event || !tg?.initData) return;
+  const button = $('reportEventBtn');
+  if (button.disabled) return;
+  button.disabled = true;
+  button.querySelector('span').textContent = 'Отправляем…';
+  try {
+    const response = await fetch('/api/events/report', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ initData: tg.initData, eventId: event.id })
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || 'Не удалось отправить жалобу.');
+    if (data.removed) {
+      state.markers.get(event.id)?.remove();
+      state.markers.delete(event.id);
+      state.events = state.events.filter((item) => item.id !== event.id);
+      state.selectedEvent = null;
+      $('detailSheet').hidden = true;
+      updateMyMarkerCount();
+      showStatus('Метка удалена после жалоб разных пользователей');
+    } else if (data.alreadyReported) {
+      button.querySelector('span').textContent = 'Вы уже жаловались';
+      showStatus('Вы уже отправляли жалобу на эту метку');
+    } else {
+      button.querySelector('span').textContent = 'Жалоба учтена';
+      showStatus('Жалоба принята');
+    }
+  } catch (error) {
+    button.disabled = false;
+    button.querySelector('span').textContent = 'Пожаловаться';
+    showStatus(error.message || 'Ошибка отправки жалобы');
+  }
+}
+
+$('deleteEventBtn').addEventListener('click', deleteSelectedEvent);
+$('reportEventBtn').addEventListener('click', reportSelectedEvent);
 $('eventDescription').addEventListener('input', (event) => {
   $('descriptionCount').textContent = String(event.target.value.length);
 });
@@ -412,7 +514,9 @@ function renderChatMessages(messages, preserveScroll = true) {
   } else {
     for (const item of messages) {
       const row = document.createElement('article');
-      row.className = 'chat-message' + (String(item.author_telegram_id) === String(currentTelegramId()) ? ' own' : '');
+      const ownMessage = String(item.author_telegram_id) === String(currentTelegramId());
+      const deletedMessage = Boolean(item.deleted_at);
+      row.className = 'chat-message' + (ownMessage ? ' own' : '');
       const avatar = document.createElement('div');
       avatar.className = 'chat-avatar';
       if (item.author_photo_url) {
@@ -433,9 +537,19 @@ function renderChatMessages(messages, preserveScroll = true) {
       const time = document.createElement('time');
       time.textContent = formatChatTime(item.created_at);
       meta.append(name, time);
+      if (ownMessage && !deletedMessage) {
+        const removeButton = document.createElement('button');
+        removeButton.type = 'button';
+        removeButton.className = 'chat-delete-message';
+        removeButton.setAttribute('aria-label', 'Удалить сообщение');
+        removeButton.title = 'Удалить сообщение';
+        removeButton.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5"/></svg>';
+        removeButton.addEventListener('click', () => deleteChatMessage(item.id, removeButton));
+        meta.append(removeButton);
+      }
       const text = document.createElement('p');
-      text.className = 'chat-bubble';
-      text.textContent = item.message || '';
+      text.className = 'chat-bubble' + (deletedMessage ? ' is-deleted' : '');
+      text.textContent = deletedMessage ? 'Сообщение удалено' : (item.message || '');
       content.append(meta, text);
       row.append(avatar, content);
       container.append(row);
@@ -450,6 +564,29 @@ function formatChatTime(value) {
   if (Number.isNaN(date.getTime())) return '';
   return new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit' }).format(date);
 }
+
+async function deleteChatMessage(messageId, button) {
+  const item = state.chatMessages.find((message) => message.id === messageId);
+  if (!item || String(item.author_telegram_id) !== String(currentTelegramId()) || item.deleted_at) return;
+  if (!window.confirm('Удалить это сообщение для всех участников чата?')) return;
+  button.disabled = true;
+  try {
+    const response = await fetch('/api/chat/messages/delete', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ initData: tg?.initData || '', messageId })
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || 'Не удалось удалить сообщение.');
+    const updated = state.chatMessages.map((message) => message.id === messageId ? data.message : message);
+    renderChatMessages(updated, true);
+    showStatus('Сообщение удалено');
+  } catch (error) {
+    showStatus(error.message || 'Ошибка удаления сообщения');
+    button.disabled = false;
+  }
+}
+
 async function loadChatMessages() {
   if (state.chatLoading) return;
   if (!tg?.initData || !state.telegramVerified) {
