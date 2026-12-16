@@ -540,3 +540,9 @@ textarea::placeholder{color:var(--muted)}
   display:block;
   white-space:normal;
 }
+
+
+/* Единый визуальный отклик на нажатие, включая динамические кнопки карты. */
+:where(button, [role="button"], a[href], summary):active:not(:disabled):not([aria-disabled="true"]) {
+  filter: brightness(.94);
+}
