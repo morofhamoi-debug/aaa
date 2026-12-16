@@ -32,6 +32,35 @@
         </button>
         <div class="placement-cursor" id="placementCursor" hidden aria-hidden="true"><span class="placement-cursor-pulse"></span><span class="placement-cursor-dot"></span></div>
         <div class="map-hint" id="mapHint" hidden>Перемещайте карту, чтобы выбрать точку</div>
+        <section class="route-panel" id="routePanel" aria-label="Маршрут" hidden>
+          <div class="route-panel-head">
+            <div class="route-panel-title">
+              <div class="route-eyebrow">МАРШРУТ ДО МЕТКИ</div>
+              <div class="route-destination" id="routeDestination">Точка назначения</div>
+            </div>
+            <button class="route-close" id="closeRouteBtn" type="button" aria-label="Закрыть маршрут">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+            </button>
+          </div>
+          <div class="route-stats">
+            <div class="route-stat route-time-stat">
+              <strong id="routeDuration">—</strong>
+              <span>в пути</span>
+            </div>
+            <div class="route-stat-divider"></div>
+            <div class="route-stat">
+              <strong id="routeDistance">—</strong>
+              <span>расстояние</span>
+            </div>
+          </div>
+          <div class="route-footnote">
+            <span class="route-mode">АВТО</span>
+            <span id="routeArrival">Время прибытия —</span>
+            <span class="route-traffic-note">Без учёта пробок</span>
+          </div>
+          <div class="route-steps-heading">По пути</div>
+          <div class="route-steps" id="routeSteps" aria-label="Повороты по маршруту"></div>
+        </section>
       </div>
 
       <section class="sheet create-sheet" id="markerSheet" aria-label="Новая метка" hidden>
@@ -53,6 +82,10 @@
         <p class="detail-description" id="detailDescription"></p>
         <div class="detail-meta"><span class="meta-dot"></span><span id="detailTime">Недавно</span><span class="meta-separator">·</span><span>Пользовательская метка</span></div>
         <div class="detail-actions">
+          <button class="detail-action route-action" id="buildRouteBtn" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5M8 5h11v11"/></svg>
+            <span>Построить маршрут</span>
+          </button>
           <button class="detail-action report-action" id="reportEventBtn" type="button">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4m0 1c5-3 9 3 14 0v10c-5 3-9-3-14 0"/></svg>
             <span>Пожаловаться</span>
