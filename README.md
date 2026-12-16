@@ -38,3 +38,10 @@ npm start
 - The arrow button requests browser geolocation. After permission, a live marker with the user's avatar is shown on the map and the map flies to zoom level 16.
 - Location updates stay in the browser and are not sent to Supabase or the application server.
 - Page-level pinch/double-tap zoom and scrolling are suppressed where supported; pinch and wheel zoom remain available inside the map itself.
+
+
+## Map appearance
+- The map uses OpenFreeMap vector basemaps with a restrained, minimal visual style.
+- Light and dark map styles are selected automatically from the device appearance setting and switch live when that setting changes.
+- Map position, zoom, rotation and existing event markers are preserved when the appearance changes.
+- OpenFreeMap map data is based on OpenStreetMap; visible attribution is supplied by the style.
