@@ -15,7 +15,7 @@
 <body>
   <main class="app-shell">
     <header class="topbar">
-      <div class="brand-lockup"><div class="brand">МЕТКИ</div><div class="subtitle">Карта дорожных событий</div></div>
+      <button class="brand-lockup map-home-button" type="button" aria-label="Открыть карту"><span class="brand">МЕТКИ</span><span class="subtitle">Карта дорожных событий</span></button>
       <button class="icon-button location-btn" id="locateBtn" aria-label="Моё местоположение" title="Моё местоположение">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8 4.7 20.7l7.3-4.1 7.3 4.1L12 2.8Z" fill="currentColor" stroke="none"/></svg>
       </button>
@@ -123,7 +123,6 @@
     </section>
 
     <nav class="tabbar" aria-label="Основная навигация">
-      <button class="tab active" data-tab="mapView"><svg viewBox="0 0 24 24"><path d="M3 6.5 9 3l6 3 6-3v14.5L15 21l-6-3-6 3Z"/><path d="M9 3v15M15 6v15"/></svg><span>Карта</span></button>
       <button class="tab" data-tab="chatView"><svg viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v9a2.5 2.5 0 0 1-2.5 2.5H9l-5 4Z"/><path d="M8 8h8M8 12h5"/></svg><span>Чат</span></button>
       <button class="tab" data-tab="profileView"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M4.5 21a7.5 7.5 0 0 1 15 0"/></svg><span>Профиль</span></button>
     </nav>
