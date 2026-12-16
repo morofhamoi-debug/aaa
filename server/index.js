@@ -154,7 +154,9 @@ const server = http.createServer(async (req, res) => {
       const geocodeUrl = new URL('https://nominatim.openstreetmap.org/search');
       geocodeUrl.searchParams.set('format', 'jsonv2');
       geocodeUrl.searchParams.set('q', query);
-      geocodeUrl.searchParams.set('limit', '5');
+      geocodeUrl.searchParams.set('limit', '8');
+      geocodeUrl.searchParams.set('addressdetails', '1');
+      geocodeUrl.searchParams.set('countrycodes', 'ru');
       geocodeUrl.searchParams.set('accept-language', 'ru');
       const geocodeResponse = await fetch(geocodeUrl, {
         headers: { accept: 'application/json', 'user-agent': 'MetkiTelegramMiniApp/1.0' },
@@ -162,11 +164,24 @@ const server = http.createServer(async (req, res) => {
       });
       if (!geocodeResponse.ok) throw Object.assign(new Error('Сервис поиска адресов временно недоступен.'), { status: 503 });
       const matches = await geocodeResponse.json();
-      const results = (Array.isArray(matches) ? matches : []).map((item) => ({
-        label: String(item.display_name || '').slice(0, 220),
-        latitude: Number(item.lat),
-        longitude: Number(item.lon)
-      })).filter((item) => item.label && Number.isFinite(item.latitude) && Number.isFinite(item.longitude));
+      const seen = new Set();
+      const results = (Array.isArray(matches) ? matches : []).map((item) => {
+        const address = item.address || {};
+        const street = address.road || address.pedestrian || address.residential
+          || address.footway || address.path || address.street;
+        const house = address.house_number || address.house_name || '';
+        // Only show useful street addresses, never postcodes, regions or federal districts.
+        if (!street) return null;
+        const label = [street, house].filter(Boolean).join(', ');
+        const key = label.toLocaleLowerCase('ru');
+        if (seen.has(key)) return null;
+        seen.add(key);
+        return {
+          label,
+          latitude: Number(item.lat),
+          longitude: Number(item.lon)
+        };
+      }).filter((item) => item && item.label && Number.isFinite(item.latitude) && Number.isFinite(item.longitude));
       return send(res, 200, { results });
     } catch (error) { return fail(res, error, 'Не удалось найти адрес.'); }
   }
