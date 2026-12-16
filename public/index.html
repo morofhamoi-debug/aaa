@@ -2,9 +2,10 @@
 <html lang="ru">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
   <meta name="theme-color" content="#f5f7fa">
   <meta name="description" content="Метки — общая карта дорожных событий.">
+  <meta name="format-detection" content="telephone=no">
   <title>Метки</title>
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.6.1/dist/maplibre-gl.css">
   <link rel="stylesheet" href="/styles.css">
@@ -15,8 +16,8 @@
   <main class="app-shell">
     <header class="topbar">
       <div class="brand-lockup"><div class="brand">МЕТКИ</div><div class="subtitle">Карта дорожных событий</div></div>
-      <button class="icon-button location-btn" id="locateBtn" aria-label="Моё местоположение">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.2"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22"/></svg>
+      <button class="icon-button location-btn" id="locateBtn" aria-label="Моё местоположение" title="Моё местоположение">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8 4.7 20.7l7.3-4.1 7.3 4.1L12 2.8Z" fill="currentColor" stroke="none"/></svg>
       </button>
     </header>
 
@@ -59,8 +60,13 @@
 
     <section class="view" id="profileView">
       <div class="section-heading"><h1>Профиль</h1><p>Ваш аккаунт Telegram</p></div>
-      <div class="profile-card"><div class="avatar" id="avatar">М</div><div class="profile-name" id="profileName">Гость</div><div class="profile-username" id="profileUsername">Откройте через Telegram</div><div class="profile-grid"><div><b id="myMarkersCount">0</b><span>Метки</span></div><div><b>0</b><span>Сообщения</span></div><div><b>0</b><span>Подтверждения</span></div></div></div>
-      <div class="profile-note" id="authNote">Для привязки профиля откройте приложение через Telegram-бота.</div>
+      <div class="profile-card">
+        <div class="avatar" id="avatar">М</div>
+        <div class="profile-name" id="profileName">Загрузка профиля…</div>
+        <div class="profile-username" id="profileUsername">Telegram</div>
+        <div class="profile-grid"><div><b id="myMarkersCount">0</b><span>Метки</span></div><div><b>0</b><span>Сообщения</span></div><div><b>0</b><span>Подтверждения</span></div></div>
+      </div>
+      <div class="profile-note" id="authNote">Данные профиля загружаются из Telegram.</div>
     </section>
 
     <nav class="tabbar" aria-label="Основная навигация">
