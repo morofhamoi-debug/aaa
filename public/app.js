@@ -17,6 +17,17 @@ applyAppTheme(colorScheme.matches);
 
 const $ = (id) => document.getElementById(id);
 const views = ['mapView', 'chatView', 'profileView'];
+const LOCATION_PERMISSION_KEY = 'metki-location-enabled';
+const hasRememberedLocationPermission = () => {
+  try { return localStorage.getItem(LOCATION_PERMISSION_KEY) === '1'; }
+  catch { return false; }
+};
+const rememberLocationPermission = (enabled) => {
+  try {
+    if (enabled) localStorage.setItem(LOCATION_PERMISSION_KEY, '1');
+    else localStorage.removeItem(LOCATION_PERMISSION_KEY);
+  } catch { /* Storage may be unavailable in restricted webviews. */ }
+};
 const state = {
   map: null, placing: false, point: null, markers: new Map(), user: null, events: [],
   locationMarker: null, locationWatchId: null, locationStarted: false, hasInitialFix: false,
@@ -48,7 +59,10 @@ document.querySelectorAll('.tab').forEach((button) => {
     views.forEach((id) => $(id).classList.toggle('active', id === button.dataset.tab));
     if (button.dataset.tab !== 'mapView' && state.placing) cancelMarkerPlacement();
     if (button.dataset.tab === 'mapView') {
-      setTimeout(() => state.map?.resize(), 80);
+      setTimeout(() => {
+        state.map?.resize();
+        focusMapOnUserIfEnabled();
+      }, 80);
       loadEvents();
     }
     if (button.dataset.tab === 'chatView') {
@@ -424,6 +438,7 @@ function updateCurrentLocation(position, shouldCenter = false) {
   if (!state.map) return;
   const { latitude, longitude, heading } = position.coords;
   if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return;
+  rememberLocationPermission(true);
   if (!state.locationMarker) {
     const element = createCurrentLocationMarker();
     state.locationMarker = new maplibregl.Marker({ element, anchor: 'center' })
@@ -437,39 +452,54 @@ function updateCurrentLocation(position, shouldCenter = false) {
   }
   $('locateBtn').classList.add('location-active');
   if (shouldCenter || !state.hasInitialFix) {
-    state.map.flyTo({ center: [longitude, latitude], zoom: 16, duration: 1100, essential: true });
+    state.map.flyTo({ center: [longitude, latitude], zoom: 17.2, duration: 1100, essential: true });
     state.hasInitialFix = true;
   }
 }
 
-function startLocation() {
+function focusMapOnUserIfEnabled() {
+  if (!state.map || state.route || !hasRememberedLocationPermission()) return;
+  if (state.locationMarker) {
+    const coordinates = state.locationMarker.getLngLat();
+    state.map.flyTo({ center: [coordinates.lng, coordinates.lat], zoom: 17.2, duration: 850, essential: true });
+  } else if (!state.locationStarted) {
+    startLocation({ silent: true });
+  }
+}
+
+function startLocation({ silent = false } = {}) {
   if (!navigator.geolocation) {
-    showStatus('Геолокация не поддерживается устройством');
+    if (!silent) showStatus('Геолокация не поддерживается устройством');
     return;
   }
   if (state.locationStarted) {
     if (state.locationMarker) {
       const coordinates = state.locationMarker.getLngLat();
-      state.map?.flyTo({ center: [coordinates.lng, coordinates.lat], zoom: 16, duration: 900 });
+      state.map?.flyTo({ center: [coordinates.lng, coordinates.lat], zoom: 17.2, duration: 850, essential: true });
     }
     return;
   }
   state.locationStarted = true;
   $('locateBtn').classList.add('location-loading');
-  showStatus('Ожидаем разрешение на геопозицию…');
+  if (!silent) showStatus('Ожидаем разрешение на геопозицию…');
   state.locationWatchId = navigator.geolocation.watchPosition(
     (position) => {
       const first = !state.hasInitialFix;
       updateCurrentLocation(position, first);
       $('locateBtn').classList.remove('location-loading');
-      showStatus('Ваше местоположение определено');
+      if (!silent) showStatus('Ваше местоположение определено');
     },
     (error) => {
       $('locateBtn').classList.remove('location-loading');
       state.locationStarted = false;
-      if (error.code === error.PERMISSION_DENIED) showStatus('Доступ к геопозиции запрещён в настройках устройства');
-      else if (error.code === error.TIMEOUT) showStatus('Не удалось определить геопозицию. Попробуйте ещё раз');
-      else showStatus('Геопозиция временно недоступна');
+      if (error.code === error.PERMISSION_DENIED) {
+        rememberLocationPermission(false);
+        if (!silent) showStatus('Доступ к геопозиции запрещён в настройках устройства');
+      } else if (!silent && error.code === error.TIMEOUT) {
+        showStatus('Не удалось определить геопозицию. Попробуйте ещё раз');
+      } else if (!silent) {
+        showStatus('Геопозиция временно недоступна');
+      }
     },
     { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 }
   );
@@ -493,6 +523,7 @@ try {
     status.textContent = 'Карта готова';
     setTimeout(() => status.classList.remove('visible'), 1800);
     loadEvents();
+    if (hasRememberedLocationPermission()) startLocation({ silent: true });
     if (!state.eventsTimer) {
       state.eventsTimer = setInterval(() => {
         if ($('mapView').classList.contains('active')) loadEvents();
@@ -715,7 +746,6 @@ function renderChatMessages(messages, preserveScroll = true) {
     for (const item of messages) {
       const row = document.createElement('article');
       const ownMessage = String(item.author_telegram_id) === String(currentTelegramId());
-      const deletedMessage = Boolean(item.deleted_at);
       row.className = 'chat-message' + (ownMessage ? ' own' : '');
       const avatar = document.createElement('div');
       avatar.className = 'chat-avatar';
@@ -737,7 +767,7 @@ function renderChatMessages(messages, preserveScroll = true) {
       const time = document.createElement('time');
       time.textContent = formatChatTime(item.created_at);
       meta.append(name, time);
-      if (ownMessage && !deletedMessage) {
+      if (ownMessage) {
         const removeButton = document.createElement('button');
         removeButton.type = 'button';
         removeButton.className = 'chat-delete-message';
@@ -748,8 +778,8 @@ function renderChatMessages(messages, preserveScroll = true) {
         meta.append(removeButton);
       }
       const text = document.createElement('p');
-      text.className = 'chat-bubble' + (deletedMessage ? ' is-deleted' : '');
-      text.textContent = deletedMessage ? 'Сообщение удалено' : (item.message || '');
+      text.className = 'chat-bubble';
+      text.textContent = item.message || '';
       content.append(meta, text);
       row.append(avatar, content);
       container.append(row);
@@ -778,9 +808,11 @@ async function deleteChatMessage(messageId, button) {
     });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(data.error || 'Не удалось удалить сообщение.');
-    const updated = state.chatMessages.map((message) => message.id === messageId ? data.message : message);
+    const updated = state.chatMessages.filter((message) => message.id !== messageId);
     renderChatMessages(updated, true);
-    showStatus('Сообщение удалено');
+    const myMessages = updated.filter((message) => String(message.author_telegram_id) === String(currentTelegramId())).length;
+    if ($('myMessagesCount')) $('myMessagesCount').textContent = String(myMessages);
+    showStatus('Сообщение исчезло у всех участников');
   } catch (error) {
     showStatus(error.message || 'Ошибка удаления сообщения');
     button.disabled = false;
