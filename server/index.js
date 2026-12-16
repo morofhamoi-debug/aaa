@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { validateTelegramInitData } from './telegram-auth.js';
 
 const root = resolve(fileURLToPath(new URL('../public/', import.meta.url)));
+const maplibreDist = resolve(fileURLToPath(new URL('../node_modules/maplibre-gl/dist/', import.meta.url)));
 const port = Number(process.env.PORT || 3000);
 const mime = { '.html':'text/html; charset=utf-8', '.css':'text/css; charset=utf-8', '.js':'text/javascript; charset=utf-8', '.json':'application/json; charset=utf-8', '.svg':'image/svg+xml', '.png':'image/png', '.webp':'image/webp', '.ico':'image/x-icon' };
 const limits = new Map();
@@ -345,6 +346,22 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (req.method !== 'GET') return send(res, 405, { error: 'Method not allowed' });
+  if (req.method === 'GET' && url.pathname.startsWith('/vendor/')) {
+    const vendorFiles = {
+      '/vendor/maplibre-gl.js': ['maplibre-gl.js', 'text/javascript; charset=utf-8'],
+      '/vendor/maplibre-gl.css': ['maplibre-gl.css', 'text/css; charset=utf-8']
+    };
+    const asset = vendorFiles[url.pathname];
+    if (!asset) return send(res, 404, 'Not found', 'text/plain; charset=utf-8');
+    try {
+      const body = await readFile(resolve(maplibreDist, asset[0]));
+      return send(res, 200, body, asset[1]);
+    } catch (error) {
+      console.error('MapLibre asset unavailable:', error.message);
+      return send(res, 503, 'Map engine is not installed', 'text/plain; charset=utf-8');
+    }
+  }
+
   let pathname;
   try { pathname = decodeURIComponent(url.pathname === '/' ? '/index.html' : url.pathname); }
   catch { return send(res, 400, { error: 'Некорректный путь.' }); }
