@@ -59,7 +59,7 @@ $('.map-home-button').addEventListener('click', () => {
   $('mapView').classList.add('active');
   $('chatView').classList.remove('active');
   $('profileView').classList.remove('active');
-  document.querySelectorAll('.tab').forEach((item) => item.classList.remove('active'));
+  document.querySelectorAll('.tab').forEach((item) => item.classList.toggle('active', item.dataset.tab === 'mapView'));
   if (state.placing) cancelMarkerPlacement();
   setTimeout(() => {
     state.map?.resize();
