@@ -1,8 +1,11 @@
 <!doctype html>
 <html lang="ru">
 <head>
-  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <meta name="theme-color" content="#f6f7f9"><title>Метки</title>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#f5f7fa">
+  <meta name="description" content="Метки — общая карта дорожных событий.">
+  <title>Метки</title>
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.6.1/dist/maplibre-gl.css">
   <link rel="stylesheet" href="/styles.css">
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
@@ -10,23 +13,62 @@
 </head>
 <body>
   <main class="app-shell">
-    <header class="topbar"><div><div class="brand">МЕТКИ</div><div class="subtitle">Карта событий России</div></div><button class="location-btn" id="locateBtn" aria-label="Моё местоположение">◎</button></header>
+    <header class="topbar">
+      <div class="brand-lockup"><div class="brand">МЕТКИ</div><div class="subtitle">Карта дорожных событий</div></div>
+      <button class="icon-button location-btn" id="locateBtn" aria-label="Моё местоположение">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.2"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22"/></svg>
+      </button>
+    </header>
+
     <section class="view active" id="mapView" aria-label="Карта">
-      <div class="map-wrap"><div id="map"></div><div class="map-status" id="mapStatus">Загрузка карты…</div>
-        <button class="map-action" id="addMarkerBtn"><span>＋</span> Добавить событие</button>
-        <div class="map-legend"><span><i class="dot blue"></i> Дорожное событие</span><span><i class="dot orange"></i> Опасность</span></div>
+      <div class="map-wrap">
+        <div id="map"></div>
+        <div class="map-status" id="mapStatus" role="status">Загрузка карты…</div>
+        <button class="map-action" id="addMarkerBtn">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          <span>Добавить метку</span>
+        </button>
+        <div class="map-hint" id="mapHint" hidden>Нажмите на карту, чтобы выбрать место</div>
       </div>
-      <div class="sheet" id="markerSheet" hidden>
-        <div class="sheet-handle"></div><div class="sheet-title">Новое событие</div>
-        <label>Категория<select id="eventType"><option value="incident">Дорожное событие</option><option value="hazard">Опасный участок</option><option value="closure">Перекрытие дороги</option><option value="traffic">Пробка</option></select></label>
-        <label>Описание<textarea id="eventDescription" maxlength="240" placeholder="Кратко опишите, что произошло"></textarea></label>
-        <div class="sheet-actions"><button class="secondary" id="cancelMarker">Отмена</button><button class="primary" id="saveMarker">Поставить метку</button></div>
-        <p class="hint">Публикуйте только общественно значимые дорожные события. Не размещайте персональные данные и точные сведения о местоположении сотрудников.</p>
-      </div>
+
+      <section class="sheet create-sheet" id="markerSheet" aria-label="Новая метка" hidden>
+        <div class="sheet-handle"></div>
+        <div class="sheet-heading"><div><div class="eyebrow">НОВАЯ ПУБЛИКАЦИЯ</div><h2>Добавить метку</h2></div><div class="sheet-symbol" aria-hidden="true">🚔</div></div>
+        <label class="field-label" for="eventDescription">Описание</label>
+        <textarea id="eventDescription" maxlength="500" placeholder="Кратко опишите дорожную ситуацию…" rows="3"></textarea>
+        <div class="character-count"><span id="descriptionCount">0</span>/500</div>
+        <div class="sheet-actions">
+          <button class="secondary" id="cancelMarker">Отмена</button>
+          <button class="primary" id="saveMarker">Опубликовать</button>
+        </div>
+        <p class="hint">Не указывайте персональные данные и точное местоположение конкретных сотрудников.</p>
+      </section>
+
+      <section class="sheet detail-sheet" id="detailSheet" aria-label="Описание метки" hidden>
+        <div class="sheet-handle"></div>
+        <div class="detail-topline"><div class="detail-symbol" aria-hidden="true">🚔</div><div class="detail-heading"><div class="eyebrow">МЕТКА НА КАРТЕ</div><h2>Описание</h2></div><button class="close-sheet" id="closeDetails" aria-label="Закрыть"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
+        <p class="detail-description" id="detailDescription"></p>
+        <div class="detail-meta"><span class="meta-dot"></span><span id="detailTime">Недавно</span><span class="meta-separator">·</span><span>Пользовательская метка</span></div>
+      </section>
     </section>
-    <section class="view" id="chatView"><div class="section-heading"><h1>Общий чат</h1><p>Общение участников сообщества</p></div><div class="chat-empty"><div class="empty-icon">✳</div><h2>Чат появится после подключения базы</h2><p>Сообщения будут общими для всех пользователей и синхронизироваться в реальном времени.</p></div><form class="chat-compose" id="chatForm"><input id="chatInput" placeholder="Написать сообщение…" maxlength="1000" disabled><button disabled>↑</button></form></section>
-    <section class="view" id="profileView"><div class="section-heading"><h1>Профиль</h1><p>Ваш аккаунт Telegram</p></div><div class="profile-card"><div class="avatar" id="avatar">М</div><div class="profile-name" id="profileName">Гость</div><div class="profile-username" id="profileUsername">Откройте через Telegram</div><div class="profile-grid"><div><b>0</b><span>Метки</span></div><div><b>0</b><span>Сообщения</span></div><div><b>0</b><span>Подтверждения</span></div></div></div><div class="profile-note" id="authNote">Для привязки профиля откройте приложение через Telegram-бота.</div></section>
-    <nav class="tabbar" aria-label="Основная навигация"><button class="tab active" data-tab="mapView"><span>⌖</span>Карта</button><button class="tab" data-tab="chatView"><span>▤</span>Чат</button><button class="tab" data-tab="profileView"><span>◯</span>Профиль</button></nav>
+
+    <section class="view" id="chatView">
+      <div class="section-heading"><h1>Общий чат</h1><p>Общение участников сообщества</p></div>
+      <div class="chat-empty"><div class="empty-icon"><svg viewBox="0 0 24 24"><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H6l-3 2v-6.5A7.5 7.5 0 1 1 20 11.5Z"/></svg></div><h2>Чат скоро появится</h2><p>Сейчас мы сосредоточены на общей карте и публикации меток.</p></div>
+    </section>
+
+    <section class="view" id="profileView">
+      <div class="section-heading"><h1>Профиль</h1><p>Ваш аккаунт Telegram</p></div>
+      <div class="profile-card"><div class="avatar" id="avatar">М</div><div class="profile-name" id="profileName">Гость</div><div class="profile-username" id="profileUsername">Откройте через Telegram</div><div class="profile-grid"><div><b id="myMarkersCount">0</b><span>Метки</span></div><div><b>0</b><span>Сообщения</span></div><div><b>0</b><span>Подтверждения</span></div></div></div>
+      <div class="profile-note" id="authNote">Для привязки профиля откройте приложение через Telegram-бота.</div>
+    </section>
+
+    <nav class="tabbar" aria-label="Основная навигация">
+      <button class="tab active" data-tab="mapView"><svg viewBox="0 0 24 24"><path d="M3 6.5 9 3l6 3 6-3v14.5L15 21l-6-3-6 3Z"/><path d="M9 3v15M15 6v15"/></svg><span>Карта</span></button>
+      <button class="tab" data-tab="chatView"><svg viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v9a2.5 2.5 0 0 1-2.5 2.5H9l-5 4Z"/><path d="M8 8h8M8 12h5"/></svg><span>Чат</span></button>
+      <button class="tab" data-tab="profileView"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M4.5 21a7.5 7.5 0 0 1 15 0"/></svg><span>Профиль</span></button>
+    </nav>
   </main>
   <script src="/app.js" type="module"></script>
-</body></html>
+</body>
+</html>
