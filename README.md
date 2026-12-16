@@ -41,7 +41,8 @@ npm start
 
 
 ## Map appearance
-- The map uses OpenFreeMap vector basemaps with a restrained, minimal visual style.
-- Light and dark map styles are selected automatically from the device appearance setting and switch live when that setting changes.
+- The map uses the colorful OpenFreeMap Bright vector basemap in light mode, with stronger road hierarchy, more visible major roads, green areas and blue water.
+- Dark mode uses the OpenFreeMap Dark vector basemap. The map and app theme switch automatically with the device appearance setting.
 - Map position, zoom, rotation and existing event markers are preserved when the appearance changes.
+- Floating zoom controls and the primary map action use a navigation-inspired visual treatment.
 - OpenFreeMap map data is based on OpenStreetMap; visible attribution is supplied by the style.
