@@ -20,3 +20,30 @@ button{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 .location-direction svg{width:23px;height:23px;fill:#2679ec;stroke:#fff;stroke-width:1.2;stroke-linejoin:round}
 .maplibregl-marker:has(.current-location-marker){z-index:20!important}
 @media (max-width:380px){.brand{font-size:18px}.topbar{padding-inline:14px}.map-action{bottom:16px}}
+
+
+/* Minimal vector map + automatic light/dark appearance. */
+:root{color-scheme:light;--app-bg:#f5f7fa;--surface:#fff;--surface-soft:#f0f3f7;--text:#172033;--muted:#8791a0;--line:#e8edf2;--accent:#2868c7;--shadow:0 8px 28px rgba(20,35,55,.10)}
+:root[data-theme="dark"]{color-scheme:dark;--app-bg:#111820;--surface:#19232e;--surface-soft:#24313e;--text:#edf2f8;--muted:#9aa8b8;--line:#2a3948;--accent:#75aaff;--shadow:0 8px 28px rgba(0,0,0,.28)}
+body,.app-shell{background:var(--app-bg);color:var(--text)}
+.topbar,.tabbar{background:color-mix(in srgb,var(--surface) 92%,transparent);border-color:var(--line)}
+.brand,.section-heading h1,.profile-name,.sheet h2,.detail-heading h2{color:var(--text)}
+.subtitle,.section-heading p,.profile-username,.profile-grid span,.profile-note,.eyebrow,.character-count,.hint,.detail-meta{color:var(--muted)}
+.icon-button,.close-sheet,.secondary,.sheet-symbol,.detail-symbol{background:var(--surface-soft);color:var(--text)}
+.tab{color:var(--muted)}
+.tab.active{color:var(--accent)}
+.profile-card,.sheet{background:var(--surface);color:var(--text);box-shadow:var(--shadow)}
+.profile-grid{border-color:var(--line)}
+textarea{background:var(--surface-soft);border-color:var(--line);color:var(--text)}
+textarea::placeholder{color:var(--muted)}
+.map-status{background:var(--surface);color:var(--muted);box-shadow:var(--shadow)}
+.map-action{background:#1d2938;box-shadow:0 8px 24px rgba(12,24,40,.24)}
+:root[data-theme="dark"] .map-action{background:#e8f0fa;color:#172638}
+.maplibregl-ctrl-group{border:1px solid var(--line)!important;border-radius:13px!important;overflow:hidden;box-shadow:var(--shadow)!important;background:var(--surface)!important}
+.maplibregl-ctrl-group button{background-color:var(--surface)!important}
+.maplibregl-ctrl-group button span{filter:var(--map-control-filter,none)}
+:root[data-theme="dark"] .maplibregl-ctrl-group button span{filter:invert(1)}
+.maplibregl-ctrl-attrib{background:color-mix(in srgb,var(--surface) 85%,transparent)!important;color:var(--muted)!important;border-radius:8px 0 0 0;font-size:9px!important}
+.maplibregl-ctrl-attrib a{color:var(--muted)!important}
+.sheet-handle{background:var(--line)}
+@media(prefers-reduced-motion:no-preference){.map-action,.icon-button,.tab{transition:background .2s,color .2s,transform .2s}}
