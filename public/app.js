@@ -453,6 +453,9 @@ async function searchRouteAddress(query) {
 
 function scheduleRouteAddressSearch() {
   clearTimeout(state.routeSearchTimer);
+  state.routeSearchSequence++;
+  state.routeSearchController?.abort();
+  state.routeSearchController = null;
   const query = $('routeSearchInput').value.trim();
   if (query.length < 3) {
     state.routeSearchSequence++;
