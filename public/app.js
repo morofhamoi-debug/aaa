@@ -116,7 +116,7 @@ function renderProfile(user) {
   } else {
     avatar.textContent = initials(user);
   }
-  $('authNote').textContent = 'Профиль загружен из Telegram.';
+  // Showing Telegram's instant user fields is only a preview, not server verification.
   updateMyMarkerCount();
 }
 
@@ -402,7 +402,7 @@ function formatChatTime(value) {
 }
 async function loadChatMessages() {
   if (state.chatLoading) return;
-  if (!tg?.initData) {
+  if (!tg?.initData || !state.telegramVerified) {
     updateChatAvailability();
     return;
   }
@@ -509,6 +509,7 @@ async function initProfile() {
     renderProfile(data.user);
     updateChatAvailability();
     $('authNote').textContent = 'Telegram-аккаунт подтверждён.';
+    if ($('chatView').classList.contains('active')) loadChatMessages();
     if (state.locationMarker && data.user.photo_url) {
       const element = state.locationMarker.getElement().querySelector('.current-user-avatar');
       if (element) {
