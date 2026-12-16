@@ -373,7 +373,7 @@ async function buildRouteToSelectedEvent() {
 
     state.route = data.route;
     state.routeEventId = event.id;
-    $('routeDestination').textContent = (event.description || 'Метка на карте').replace(/\\s+/g, ' ').slice(0, 90);
+    $('routeDestination').textContent = (event.description || 'Метка на карте').replace(/\s+/g, ' ').slice(0, 90);
     $('routeDuration').textContent = '≈ ' + formatRouteDuration(Number(data.route.duration));
     $('routeDistance').textContent = formatRouteDistance(Number(data.route.distance));
     $('routeArrival').textContent = 'Прибытие около ' + routeArrivalTime(Number(data.route.duration));
