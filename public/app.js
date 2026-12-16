@@ -45,6 +45,7 @@ document.querySelectorAll('.tab').forEach((button) => {
   button.addEventListener('click', () => {
     document.querySelectorAll('.tab').forEach((item) => item.classList.toggle('active', item === button));
     views.forEach((id) => $(id).classList.toggle('active', id === button.dataset.tab));
+    if (button.dataset.tab !== 'mapView' && state.placing) cancelMarkerPlacement();
     if (button.dataset.tab === 'mapView') setTimeout(() => state.map?.resize(), 80);
     if (button.dataset.tab === 'chatView') {
       updateChatAvailability();
@@ -135,6 +136,7 @@ function markerElement() {
 }
 
 function openDetails(event) {
+  if (state.placing) cancelMarkerPlacement();
   $('detailDescription').textContent = event.description || 'Описание отсутствует.';
   $('detailTime').textContent = formatTime(event.created_at);
   $('detailSheet').hidden = false;
@@ -283,14 +285,6 @@ try {
       state.map.jumpTo({ center, zoom, bearing, pitch });
     });
   });
-  state.map.on('click', (event) => {
-    if (!state.placing) return;
-    state.point = [event.lngLat.lng, event.lngLat.lat];
-    state.placing = false;
-    $('mapHint').hidden = true;
-    $('markerSheet').hidden = false;
-    $('eventDescription').focus();
-  });
   state.map.on('error', () => showStatus('Не удалось загрузить часть карты'));
 } catch {
   showStatus('Карта недоступна');
@@ -298,20 +292,76 @@ try {
 
 $('locateBtn').addEventListener('click', startLocation);
 
-$('addMarkerBtn').addEventListener('click', () => {
-  if (!tg?.initData) return showStatus('Откройте приложение через Telegram, чтобы публиковать метки');
+function setMapActionMode(mode) {
+  const button = $('addMarkerBtn');
+  button.classList.toggle('is-collapsed', mode === 'collapsed');
+  button.classList.toggle('is-expanded', mode === 'expanded');
+  button.classList.toggle('is-placing', mode === 'placing');
+  button.setAttribute('aria-expanded', String(mode !== 'collapsed'));
+  button.setAttribute('aria-label', mode === 'placing' ? 'Подтвердить место' : mode === 'expanded' ? 'Добавить метку' : 'Открыть добавление метки');
+}
+
+function cancelMarkerPlacement() {
+  state.placing = false;
+  state.point = null;
+  $('placementCursor').hidden = true;
+  $('mapHint').hidden = true;
+  setMapActionMode('collapsed');
+}
+
+function beginMarkerPlacement() {
+  if (!tg?.initData) {
+    showStatus('Откройте приложение через Telegram, чтобы публиковать метки');
+    return;
+  }
+  if (!state.map) {
+    showStatus('Карта ещё загружается. Попробуйте ещё раз');
+    return;
+  }
   $('detailSheet').hidden = true;
   $('markerSheet').hidden = true;
+  state.point = null;
   state.placing = true;
+  $('placementCursor').hidden = false;
   $('mapHint').hidden = false;
-  showStatus('Выберите место на карте');
+  setMapActionMode('placing');
+  showStatus('Перемещайте карту, чтобы выбрать точку');
+}
+
+function confirmMarkerPlacement() {
+  if (!state.map || !state.placing) return;
+  const center = state.map.getCenter();
+  if (!Number.isFinite(center.lng) || !Number.isFinite(center.lat)) {
+    showStatus('Не удалось определить точку. Переместите карту ещё раз');
+    return;
+  }
+  state.point = [center.lng, center.lat];
+  state.placing = false;
+  $('placementCursor').hidden = true;
+  $('mapHint').hidden = true;
+  setMapActionMode('collapsed');
+  $('markerSheet').hidden = false;
+  $('eventDescription').focus();
+}
+
+$('addMarkerBtn').addEventListener('click', () => {
+  const button = $('addMarkerBtn');
+  if (state.placing) {
+    confirmMarkerPlacement();
+    return;
+  }
+  if (button.classList.contains('is-collapsed')) {
+    setMapActionMode('expanded');
+    return;
+  }
+  beginMarkerPlacement();
 });
 
 function closeCreateSheet() {
   $('markerSheet').hidden = true;
   $('eventDescription').value = '';
   $('descriptionCount').textContent = '0';
-  state.point = null;
+  cancelMarkerPlacement();
 }
 $('cancelMarker').addEventListener('click', closeCreateSheet);
 $('closeDetails').addEventListener('click', () => { $('detailSheet').hidden = true; });
