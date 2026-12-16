@@ -663,9 +663,12 @@ try {
     pitchWithRotate: false,
     dragRotate: false,
     touchPitch: false,
-    cooperativeGestures: false
+    cooperativeGestures: false,
+    attributionControl: false
   });
   state.map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
+  // Keep map data credits visible as text, without the floating information button.
+  state.map.addControl(new maplibregl.AttributionControl({ compact: false }), 'bottom-left');
   const mapCanvas = state.map.getCanvasContainer();
   mapCanvas.addEventListener('pointerdown', (event) => {
     if (event.pointerType !== 'touch' && event.button !== 0) return;
