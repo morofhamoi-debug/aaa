@@ -1,6 +1,58 @@
 const tg = window.Telegram?.WebApp;
 tg?.ready();
 tg?.expand();
+
+/*
+ * Единый тактильный отклик для всех интерактивных элементов.
+ * Делегирование на document охватывает также кнопки, которые создаются
+ * динамически (метки на карте, результаты поиска, кнопки чата и MapLibre).
+ */
+const HAPTIC_CONTROL_SELECTOR = [
+  'button',
+  '[role="button"]',
+  'a[href]',
+  'input[type="button"]',
+  'input[type="submit"]',
+  'input[type="reset"]',
+  'summary'
+].join(', ');
+
+function triggerTapFeedback(control) {
+  if (!control || control.matches(':disabled')
+    || control.getAttribute('aria-disabled') === 'true'
+    || control.closest('[inert]')) return;
+
+  try {
+    const haptics = tg?.HapticFeedback;
+    if (typeof haptics?.impactOccurred === 'function') {
+      haptics.impactOccurred('light');
+      return;
+    }
+
+    // Fallback для браузеров и устройств с поддержкой Vibration API.
+    if (typeof navigator.vibrate === 'function') navigator.vibrate(10);
+  } catch {
+    // Тактильная обратная связь не должна мешать основному действию кнопки.
+  }
+}
+
+// pointerdown срабатывает непосредственно при касании, до выполнения действия.
+document.addEventListener('pointerdown', (event) => {
+  const target = event.target instanceof Element
+    ? event.target.closest(HAPTIC_CONTROL_SELECTOR)
+    : null;
+  if (target) triggerTapFeedback(target);
+}, { capture: true, passive: true });
+
+// Поддержка клавиатуры и VoiceOver: у таких click обычно detail === 0.
+document.addEventListener('click', (event) => {
+  if (event.detail !== 0) return;
+  const target = event.target instanceof Element
+    ? event.target.closest(HAPTIC_CONTROL_SELECTOR)
+    : null;
+  if (target) triggerTapFeedback(target);
+}, true);
+
 const colorScheme = window.matchMedia('(prefers-color-scheme: dark)');
 // Bright provides a more colorful, navigation-oriented road hierarchy.
 const mapStyleForScheme = (dark) => dark
