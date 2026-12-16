@@ -24,6 +24,9 @@ create table if not exists public.metki_events (
 );
 
 alter table public.metki_events drop column if exists category;
+alter table public.metki_events drop constraint if exists metki_events_description_check;
+alter table public.metki_events drop constraint if exists metki_events_description_length;
+alter table public.metki_events add constraint metki_events_description_length check (char_length(btrim(description)) between 1 and 500);
 alter table public.metki_profiles enable row level security;
 alter table public.metki_events enable row level security;
 revoke all on public.metki_profiles, public.metki_events from anon, authenticated;
