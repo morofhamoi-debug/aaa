@@ -141,6 +141,96 @@ const server = http.createServer(async (req, res) => {
     } catch (error) { return fail(res, error, 'Не удалось отправить жалобу.'); }
   }
 
+  if (req.method === 'POST' && url.pathname === '/api/route') {
+    try {
+      const body = await readJson(req, 8000);
+      const user = authenticate(body.initData);
+      if (!user) return send(res, 401, { error: 'Откройте приложение через Telegram.' });
+
+      const originLatitude = Number(body.originLatitude);
+      const originLongitude = Number(body.originLongitude);
+      const destinationLatitude = Number(body.destinationLatitude);
+      const destinationLongitude = Number(body.destinationLongitude);
+      const coordinates = [originLatitude, originLongitude, destinationLatitude, destinationLongitude];
+      if (!coordinates.every(Number.isFinite)
+        || Math.abs(originLatitude) > 90 || Math.abs(destinationLatitude) > 90
+        || Math.abs(originLongitude) > 180 || Math.abs(destinationLongitude) > 180) {
+        return send(res, 400, { error: 'Не удалось определить координаты маршрута.' });
+      }
+      if (Math.abs(originLatitude - destinationLatitude) < 0.000001
+        && Math.abs(originLongitude - destinationLongitude) < 0.000001) {
+        return send(res, 400, { error: 'Вы уже находитесь рядом с этой точкой.' });
+      }
+      if (!limited('route:' + user.id, 1200)) {
+        return send(res, 429, { error: 'Подождите немного перед следующим расчётом.' });
+      }
+
+      const path = [originLongitude, originLatitude, destinationLongitude, destinationLatitude]
+        .map((value) => value.toFixed(6));
+      const routeUrl = 'https://router.project-osrm.org/route/v1/driving/'
+        + path[0] + ',' + path[1] + ';' + path[2] + ',' + path[3]
+        + '?overview=full&geometries=geojson&steps=true&alternatives=false';
+      const routeResponse = await fetch(routeUrl, {
+        headers: { accept: 'application/json' },
+        signal: AbortSignal.timeout(18000)
+      });
+      if (!routeResponse.ok) {
+        throw Object.assign(new Error('Сервис маршрутов временно недоступен. Попробуйте ещё раз.'), { status: 503 });
+      }
+      const result = await routeResponse.json();
+      const route = result?.code === 'Ok' ? result.routes?.[0] : null;
+      if (!route?.geometry?.coordinates?.length) {
+        return send(res, 404, { error: 'Не удалось построить автомобильный маршрут до этой точки.' });
+      }
+
+      const directions = [];
+      const directionNames = {
+        left: 'налево', right: 'направо', straight: 'прямо',
+        'slight left': 'плавно налево', 'slight right': 'плавно направо',
+        'sharp left': 'резко налево', 'sharp right': 'резко направо',
+        'uturn': 'развернитесь'
+      };
+      for (const leg of route.legs || []) {
+        for (const step of leg.steps || []) {
+          const maneuver = step.maneuver || {};
+          const type = maneuver.type || 'continue';
+          const modifier = directionNames[maneuver.modifier] || '';
+          const road = typeof step.name === 'string' ? step.name.trim() : '';
+          let instruction = 'Продолжайте движение';
+          if (type === 'depart') instruction = 'Начните движение';
+          else if (type === 'arrive') instruction = 'Вы прибыли';
+          else if (type === 'turn' || type === 'end of road') instruction = 'Поверните ' + (modifier || 'по направлению');
+          else if (type === 'roundabout' || type === 'rotary') instruction = 'На круговом движении';
+          else if (type === 'merge') instruction = 'Перестройтесь ' + (modifier || 'по направлению');
+          else if (type === 'on ramp') instruction = 'Въезжайте на съезд';
+          else if (type === 'off ramp') instruction = 'Съезжайте';
+          else if (type === 'fork') instruction = 'На развилке держитесь ' + (modifier || 'основного направления');
+          else if (type === 'new name') instruction = 'Продолжайте движение';
+          else if (type === 'continue') instruction = 'Продолжайте движение ' + (modifier || 'прямо');
+          if (road && type !== 'arrive') {
+            instruction += (type === 'turn' || type === 'end of road' || type === 'off ramp') ? ' на ' + road : ' по ' + road;
+          }
+          directions.push({
+            instruction,
+            distance: Number(step.distance) || 0,
+            duration: Number(step.duration) || 0
+          });
+        }
+      }
+
+      return send(res, 200, {
+        route: {
+          distance: Number(route.distance) || 0,
+          duration: Number(route.duration) || 0,
+          geometry: route.geometry,
+          steps: directions.slice(0, 80)
+        }
+      });
+    } catch (error) {
+      return fail(res, error, 'Не удалось построить маршрут.');
+    }
+  }
+
   if (req.method === 'POST' && url.pathname === '/api/session') {
     try {
       const body = await readJson(req);
