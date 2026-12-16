@@ -488,3 +488,12 @@ textarea::placeholder{color:var(--muted)}
 @media(min-width:700px){
   .map-search{max-width:560px;right:70px}
 }
+
+
+/* Compact two-item bottom navigation; the brand returns to the map. */
+.map-home-button{
+  appearance:none;border:0;background:transparent;color:inherit;
+  padding:0;text-align:left;font:inherit;cursor:pointer;
+}
+.map-home-button .brand,.map-home-button .subtitle{display:block}
+.tabbar{grid-template-columns:repeat(2,minmax(0,1fr))}
