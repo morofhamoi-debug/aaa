@@ -43,7 +43,12 @@ test('serves the app and static assets instead of returning Forbidden', async ()
     const page = await fetch('http://127.0.0.1:' + port + '/');
     assert.equal(page.status, 200);
     assert.match(page.headers.get('content-type') || '', /text\/html/);
-    assert.match(await page.text(), /<title>Метки<\/title>/);
+    const html = await page.text();
+    assert.match(html, /<title>Метки<\/title>/);
+    assert.match(html, /window\.__metkiModuleReady = false/);
+    assert.match(html, /<script src="\/app\.js" defer><\/script>/);
+    assert.match(html, /data-tab="chatView"/);
+    assert.match(html, /data-tab="profileView"/);
 
     const stylesheet = await fetch('http://127.0.0.1:' + port + '/styles.css');
     assert.equal(stylesheet.status, 200);
