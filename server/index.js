@@ -138,6 +138,16 @@ const server = http.createServer(async (req, res) => {
     } catch (error) { return fail(res, error, 'Не удалось сохранить метку.'); }
   }
 
+  if (req.method === 'POST' && url.pathname === '/api/chat/messages/list') {
+    try {
+      const body = await readJson(req, 8000);
+      const user = authenticate(body.initData);
+      if (!user) return send(res, 401, { error: 'Сессия Telegram недействительна. Перезапустите Mini App из Telegram.' });
+      const rows = await supabaseRequest('metki_chat_messages?select=id,author_telegram_id,author_name,author_username,author_photo_url,message,created_at&order=created_at.desc&limit=80');
+      return send(res, 200, { messages: (rows || []).reverse() });
+    } catch (error) { return fail(res, error, 'Не удалось загрузить сообщения.'); }
+  }
+
   if (req.method === 'GET' && url.pathname === '/api/chat/messages') {
     try {
       const user = authenticate(req.headers['x-telegram-init-data']);
