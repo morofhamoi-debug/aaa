@@ -408,8 +408,12 @@ async function loadChatMessages() {
   }
   state.chatLoading = true;
   try {
-    const response = await fetch('/api/chat/messages', {
-      headers: { 'x-telegram-init-data': tg.initData },
+    // Use the same JSON-body transport as /api/session and message sending.
+    // Telegram initData is never sent as a custom HTTP header.
+    const response = await fetch('/api/chat/messages/list', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ initData: tg.initData }),
       cache: 'no-store'
     });
     const data = await response.json().catch(() => ({}));
