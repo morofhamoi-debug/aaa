@@ -323,3 +323,86 @@ textarea::placeholder{color:var(--muted)}
 .chat-delete-message svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .chat-bubble.is-deleted{color:var(--muted)!important;background:var(--surface-soft)!important;box-shadow:none!important;font-style:italic}
 :root[data-theme="dark"] .chat-bubble.is-deleted{background:var(--surface-soft)!important;color:var(--muted)!important}
+
+
+/* Minimal route planner. */
+.detail-actions{flex-wrap:wrap}
+.detail-actions .route-action{
+  flex:1 1 100%;
+  min-height:48px;
+  justify-content:center;
+  background:#111;
+  color:#fff;
+  border-color:#111;
+  box-shadow:0 5px 16px rgba(0,0,0,.14);
+}
+.detail-actions .route-action svg{width:18px;height:18px}
+.detail-actions .route-action:disabled{opacity:.55}
+:root[data-theme="dark"] .detail-actions .route-action{
+  background:#edf3fa;
+  color:#152231;
+  border-color:#edf3fa;
+}
+.route-panel{
+  position:absolute;
+  z-index:8;
+  left:12px;
+  right:12px;
+  bottom:12px;
+  max-height:56%;
+  padding:15px 16px 13px;
+  overflow:hidden;
+  border:1px solid var(--line);
+  border-radius:23px;
+  background:color-mix(in srgb,var(--surface) 96%,transparent);
+  color:var(--text);
+  box-shadow:0 12px 36px rgba(15,28,45,.18);
+  backdrop-filter:blur(20px);
+  -webkit-backdrop-filter:blur(20px);
+  animation:routePanelIn .28s cubic-bezier(.2,.8,.2,1) both;
+}
+.route-panel[hidden]{display:none!important}
+@keyframes routePanelIn{
+  from{opacity:0;transform:translateY(12px) scale(.985)}
+  to{opacity:1;transform:translateY(0) scale(1)}
+}
+.route-panel-head{display:flex;align-items:flex-start;gap:12px}
+.route-panel-title{flex:1;min-width:0}
+.route-eyebrow{font-size:9px;letter-spacing:1.15px;font-weight:850;color:var(--muted);margin:1px 0 5px}
+.route-destination{font-size:14px;line-height:1.35;font-weight:750;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.route-close{
+  flex:0 0 32px;width:32px;height:32px;padding:0;border:0;border-radius:11px;
+  display:grid;place-items:center;background:var(--surface-soft);color:var(--muted);
+}
+.route-close svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round}
+.route-stats{display:flex;align-items:center;gap:19px;margin:12px 0 9px}
+.route-stat{display:flex;flex-direction:column;gap:2px;min-width:0}
+.route-stat strong{font-size:25px;line-height:1.08;letter-spacing:-.7px;font-weight:820;color:var(--text);font-variant-numeric:tabular-nums}
+.route-time-stat strong{font-size:29px}
+.route-stat span{font-size:10px;color:var(--muted);font-weight:550}
+.route-stat-divider{width:1px;height:31px;background:var(--line)}
+.route-footnote{display:flex;align-items:center;flex-wrap:wrap;gap:7px;font-size:10px;color:var(--muted)}
+.route-mode{padding:4px 7px;border-radius:6px;background:var(--surface-soft);color:var(--text);font-size:9px;letter-spacing:.5px;font-weight:850}
+.route-traffic-note{margin-left:auto}
+.route-steps-heading{margin-top:13px;margin-bottom:4px;font-size:11px;font-weight:750;color:var(--text)}
+.route-steps{max-height:124px;overflow:auto;overscroll-behavior:contain}
+.route-step{min-height:31px;display:grid;grid-template-columns:22px minmax(0,1fr) auto;align-items:center;gap:8px;padding:5px 0;border-top:1px solid var(--line)}
+.route-step-symbol{width:22px;height:22px;display:grid;place-items:center;border-radius:7px;background:var(--surface-soft);color:var(--accent);font-size:15px;font-weight:800}
+.route-step-instruction{min-width:0;font-size:11px;line-height:1.3;color:var(--text);overflow-wrap:anywhere}
+.route-step-distance{font-size:10px;color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
+.route-step-empty{padding:9px 0;color:var(--muted);font-size:11px;line-height:1.4}
+.map-wrap.has-route #addMarkerBtn{
+  opacity:0;
+  pointer-events:none;
+  transform:translate(-50%,10px);
+}
+.map-wrap.has-route .route-panel{pointer-events:auto}
+:root[data-theme="dark"] .route-panel{box-shadow:0 12px 36px rgba(0,0,0,.42)}
+@media(max-width:380px){
+  .route-panel{left:9px;right:9px;bottom:9px;padding:13px 13px 11px;max-height:59%}
+  .route-stats{gap:14px}
+  .route-stat strong{font-size:23px}
+  .route-time-stat strong{font-size:27px}
+  .route-steps{max-height:112px}
+}
+@media(prefers-reduced-motion:reduce){.route-panel{animation:none}}
