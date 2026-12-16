@@ -48,6 +48,19 @@ test('serves the app and static assets instead of returning Forbidden', async ()
     const stylesheet = await fetch('http://127.0.0.1:' + port + '/styles.css');
     assert.equal(stylesheet.status, 200);
     assert.match(stylesheet.headers.get('content-type') || '', /text\/css/);
+
+    const mapScript = await fetch('http://127.0.0.1:' + port + '/vendor/maplibre-gl.js');
+    assert.equal(mapScript.status, 200);
+    assert.match(mapScript.headers.get('content-type') || '', /javascript/);
+    assert.ok((await mapScript.text()).length > 100000, 'MapLibre bundle must be served locally');
+
+    const mapStyles = await fetch('http://127.0.0.1:' + port + '/vendor/maplibre-gl.css');
+    assert.equal(mapStyles.status, 200);
+    assert.match(mapStyles.headers.get('content-type') || '', /text\/css/);
+
+    const appScript = await fetch('http://127.0.0.1:' + port + '/app.js');
+    assert.equal(appScript.status, 200);
+    assert.match(appScript.headers.get('content-type') || '', /javascript/);
   } finally {
     child.kill('SIGTERM');
   }
