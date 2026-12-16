@@ -1,9 +1,33 @@
 const tg = window.Telegram?.WebApp;
 tg?.ready();
 tg?.expand();
+tg?.setHeaderColor?.('#f5f7fa');
+tg?.setBackgroundColor?.('#f5f7fa');
+
 const $ = (id) => document.getElementById(id);
 const views = ['mapView', 'chatView', 'profileView'];
-const state = { map: null, placing: false, point: null, markers: new Map(), user: null, events: [] };
+const state = {
+  map: null, placing: false, point: null, markers: new Map(), user: null, events: [],
+  locationMarker: null, locationWatchId: null, locationStarted: false, hasInitialFix: false
+};
+
+// Keep the Mini App viewport fixed. Map gestures remain enabled inside #map.
+document.addEventListener('gesturestart', (event) => {
+  if (!event.target.closest?.('#map')) event.preventDefault();
+}, { passive: false });
+document.addEventListener('gesturechange', (event) => {
+  if (!event.target.closest?.('#map')) event.preventDefault();
+}, { passive: false });
+document.addEventListener('gestureend', (event) => {
+  if (!event.target.closest?.('#map')) event.preventDefault();
+}, { passive: false });
+document.addEventListener('dblclick', (event) => {
+  if (!event.target.closest?.('#map')) event.preventDefault();
+}, { passive: false });
+document.addEventListener('touchmove', (event) => {
+  if (event.target.closest?.('#map')) return;
+  if (event.touches?.length > 1) event.preventDefault();
+}, { passive: false });
 
 document.querySelectorAll('.tab').forEach((button) => {
   button.addEventListener('click', () => {
@@ -18,8 +42,38 @@ const showStatus = (message) => {
   status.textContent = message;
   status.classList.add('visible');
   clearTimeout(showStatus.timer);
-  showStatus.timer = setTimeout(() => status.classList.remove('visible'), 2800);
+  showStatus.timer = setTimeout(() => status.classList.remove('visible'), 3000);
 };
+
+function initials(user) {
+  return [user?.first_name, user?.last_name].filter(Boolean).map((part) => part.trim()[0]).join('').slice(0, 2).toUpperCase() || 'М';
+}
+
+function renderProfile(user) {
+  if (!user) return;
+  state.user = user;
+  $('profileName').textContent = [user.first_name, user.last_name].filter(Boolean).join(' ') || 'Пользователь Telegram';
+  $('profileUsername').textContent = user.username ? '@' + user.username : 'Пользователь Telegram';
+  const avatar = $('avatar');
+  avatar.replaceChildren();
+  if (user.photo_url) {
+    const image = document.createElement('img');
+    image.src = user.photo_url;
+    image.alt = 'Аватар пользователя';
+    image.referrerPolicy = 'no-referrer';
+    image.onerror = () => { avatar.textContent = initials(user); };
+    avatar.append(image);
+  } else {
+    avatar.textContent = initials(user);
+  }
+  $('authNote').textContent = 'Профиль загружен из Telegram.';
+  updateMyMarkerCount();
+}
+
+function updateMyMarkerCount() {
+  if (!state.user) return;
+  $('myMarkersCount').textContent = String(state.events.filter((event) => String(event.author_telegram_id) === String(state.user.id)).length);
+}
 
 function markerElement() {
   const root = document.createElement('button');
@@ -63,10 +117,88 @@ async function loadEvents() {
     const data = await response.json();
     state.events = Array.isArray(data.events) ? data.events : [];
     state.events.forEach(addMapMarker);
-    $('myMarkersCount').textContent = String(state.events.filter((event) => String(event.author_telegram_id) === String(state.user?.id)).length);
+    updateMyMarkerCount();
   } catch (error) {
     showStatus(error.message || 'Ошибка загрузки меток');
   }
+}
+
+function createCurrentLocationMarker() {
+  const root = document.createElement('div');
+  root.className = 'current-location-marker';
+  root.setAttribute('aria-label', 'Ваше местоположение');
+  const direction = document.createElement('div');
+  direction.className = 'location-direction';
+  direction.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.8 4.8 21.5 12 17.3l7.2 4.2L12 1.8Z"/></svg>';
+  const avatar = document.createElement('div');
+  avatar.className = 'current-user-avatar';
+  if (state.user?.photo_url) {
+    const image = document.createElement('img');
+    image.src = state.user.photo_url;
+    image.alt = '';
+    image.referrerPolicy = 'no-referrer';
+    image.onerror = () => { avatar.textContent = initials(state.user); };
+    avatar.append(image);
+  } else {
+    avatar.textContent = initials(state.user);
+  }
+  root.append(direction, avatar);
+  return root;
+}
+
+function updateCurrentLocation(position, shouldCenter = false) {
+  if (!state.map) return;
+  const { latitude, longitude, heading } = position.coords;
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return;
+  if (!state.locationMarker) {
+    const element = createCurrentLocationMarker();
+    state.locationMarker = new maplibregl.Marker({ element, anchor: 'center' })
+      .setLngLat([longitude, latitude])
+      .addTo(state.map);
+  } else {
+    state.locationMarker.setLngLat([longitude, latitude]);
+  }
+  if (Number.isFinite(heading)) {
+    state.locationMarker.getElement().style.setProperty('--bearing', heading + 'deg');
+  }
+  $('locateBtn').classList.add('location-active');
+  if (shouldCenter || !state.hasInitialFix) {
+    state.map.flyTo({ center: [longitude, latitude], zoom: 16, duration: 1100, essential: true });
+    state.hasInitialFix = true;
+  }
+}
+
+function startLocation() {
+  if (!navigator.geolocation) {
+    showStatus('Геолокация не поддерживается устройством');
+    return;
+  }
+  if (state.locationStarted) {
+    if (state.locationMarker) {
+      const coordinates = state.locationMarker.getLngLat();
+      state.map?.flyTo({ center: [coordinates.lng, coordinates.lat], zoom: 16, duration: 900 });
+    }
+    return;
+  }
+  state.locationStarted = true;
+  $('locateBtn').classList.add('location-loading');
+  showStatus('Ожидаем разрешение на геопозицию…');
+  state.locationWatchId = navigator.geolocation.watchPosition(
+    (position) => {
+      const first = !state.hasInitialFix;
+      updateCurrentLocation(position, first);
+      $('locateBtn').classList.remove('location-loading');
+      showStatus('Ваше местоположение определено');
+    },
+    (error) => {
+      $('locateBtn').classList.remove('location-loading');
+      state.locationStarted = false;
+      if (error.code === error.PERMISSION_DENIED) showStatus('Доступ к геопозиции запрещён в настройках устройства');
+      else if (error.code === error.TIMEOUT) showStatus('Не удалось определить геопозицию. Попробуйте ещё раз');
+      else showStatus('Геопозиция временно недоступна');
+    },
+    { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 }
+  );
 }
 
 try {
@@ -80,7 +212,11 @@ try {
     center: [37.6173, 55.7558],
     zoom: 3.3,
     minZoom: 2,
-    maxZoom: 18
+    maxZoom: 19,
+    pitchWithRotate: false,
+    dragRotate: false,
+    touchPitch: false,
+    cooperativeGestures: false
   });
   state.map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
   state.map.on('load', () => {
@@ -101,14 +237,7 @@ try {
   showStatus('Карта недоступна');
 }
 
-$('locateBtn').addEventListener('click', () => {
-  if (!navigator.geolocation) return showStatus('Геолокация не поддерживается');
-  navigator.geolocation.getCurrentPosition(
-    (position) => state.map?.flyTo({ center: [position.coords.longitude, position.coords.latitude], zoom: 14 }),
-    () => showStatus('Разрешите доступ к геолокации'),
-    { enableHighAccuracy: true, timeout: 10000 }
-  );
-});
+$('locateBtn').addEventListener('click', startLocation);
 
 $('addMarkerBtn').addEventListener('click', () => {
   if (!tg?.initData) return showStatus('Откройте приложение через Telegram, чтобы публиковать метки');
@@ -149,7 +278,7 @@ $('saveMarker').addEventListener('click', async () => {
     const event = data.event;
     state.events.unshift(event);
     addMapMarker(event);
-    $('myMarkersCount').textContent = String(Number($('myMarkersCount').textContent || 0) + 1);
+    updateMyMarkerCount();
     closeCreateSheet();
     showStatus('Метка опубликована');
   } catch (error) {
@@ -161,8 +290,13 @@ $('saveMarker').addEventListener('click', async () => {
 });
 
 async function initProfile() {
+  // Show Telegram-provided fields immediately; server independently verifies initData.
+  const instantUser = tg?.initDataUnsafe?.user;
+  if (instantUser) renderProfile(instantUser);
   if (!tg?.initData) {
-    $('authNote').textContent = 'Демо-режим. Откройте приложение через Telegram для авторизации и публикации меток.';
+    $('profileName').textContent = 'Гость';
+    $('profileUsername').textContent = 'Откройте через Telegram';
+    $('authNote').textContent = 'Для загрузки профиля и публикации меток откройте приложение через Telegram.';
     return;
   }
   try {
@@ -173,21 +307,21 @@ async function initProfile() {
     });
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || 'Ошибка авторизации');
-    const user = data.user;
-    state.user = user;
-    $('profileName').textContent = [user.first_name, user.last_name].filter(Boolean).join(' ');
-    $('profileUsername').textContent = user.username ? '@' + user.username : 'Пользователь Telegram';
-    $('avatar').textContent = (user.first_name || 'М').slice(0, 1).toUpperCase();
-    if (user.photo_url) {
-      const image = document.createElement('img');
-      image.src = user.photo_url;
-      image.alt = 'Аватар';
-      $('avatar').replaceChildren(image);
+    renderProfile(data.user);
+    $('authNote').textContent = 'Telegram-аккаунт подтверждён.';
+    if (state.locationMarker && data.user.photo_url) {
+      const element = state.locationMarker.getElement().querySelector('.current-user-avatar');
+      if (element) {
+        const image = document.createElement('img');
+        image.src = data.user.photo_url;
+        image.alt = '';
+        image.referrerPolicy = 'no-referrer';
+        element.replaceChildren(image);
+      }
     }
-    $('authNote').textContent = 'Telegram подтверждён сервером.';
-    $('myMarkersCount').textContent = String(state.events.filter((event) => String(event.author_telegram_id) === String(user.id)).length);
   } catch (error) {
     $('authNote').textContent = error.message || 'Не удалось подтвердить Telegram.';
   }
 }
+
 initProfile();
