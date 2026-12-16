@@ -1,3 +1,4 @@
+window.__metkiModuleReady = false;
 const tg = window.Telegram?.WebApp;
 tg?.ready();
 tg?.expand();
@@ -90,6 +91,7 @@ document.querySelectorAll('.tab').forEach((button) => {
     }
   });
 });
+window.__metkiModuleReady = true;
 
 const status = $('mapStatus');
 const showStatus = (message) => {
