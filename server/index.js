@@ -276,7 +276,7 @@ const server = http.createServer(async (req, res) => {
       const body = await readJson(req, 8000);
       const user = authenticate(body.initData);
       if (!user) return send(res, 401, { error: 'Сессия Telegram недействительна. Перезапустите Mini App из Telegram.' });
-      const rows = await supabaseRequest('metki_chat_messages?select=id,author_telegram_id,author_name,author_username,author_photo_url,message,created_at,deleted_at&order=created_at.desc&limit=80');
+      const rows = await supabaseRequest('metki_chat_messages?select=id,author_telegram_id,author_name,author_username,author_photo_url,message,created_at&deleted_at=is.null&order=created_at.desc&limit=80');
       return send(res, 200, { messages: (rows || []).reverse() });
     } catch (error) { return fail(res, error, 'Не удалось загрузить сообщения.'); }
   }
@@ -293,13 +293,12 @@ const server = http.createServer(async (req, res) => {
           + '&author_telegram_id=eq.' + encodeURIComponent(user.id)
           + '&deleted_at=is.null',
         {
-          method: 'PATCH',
-          headers: { prefer: 'return=representation' },
-          body: JSON.stringify({ message: 'Сообщение удалено', deleted_at: new Date().toISOString() })
+          method: 'DELETE',
+          headers: { prefer: 'return=representation' }
         }
       );
       if (!rows?.length) return send(res, 404, { error: 'Сообщение не найдено или уже удалено.' });
-      return send(res, 200, { message: rows[0] });
+      return send(res, 200, { deleted: true, messageId: body.messageId });
     } catch (error) { return fail(res, error, 'Не удалось удалить сообщение.'); }
   }
 
@@ -307,7 +306,7 @@ const server = http.createServer(async (req, res) => {
     try {
       const user = authenticate(req.headers['x-telegram-init-data']);
       if (!user) return send(res, 401, { error: 'Откройте чат через Telegram.' });
-      const rows = await supabaseRequest('metki_chat_messages?select=id,author_telegram_id,author_name,author_username,author_photo_url,message,created_at,deleted_at&order=created_at.desc&limit=80');
+      const rows = await supabaseRequest('metki_chat_messages?select=id,author_telegram_id,author_name,author_username,author_photo_url,message,created_at&deleted_at=is.null&order=created_at.desc&limit=80');
       return send(res, 200, { messages: (rows || []).reverse() });
     } catch (error) { return fail(res, error, 'Не удалось загрузить сообщения.'); }
   }
