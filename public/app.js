@@ -55,6 +55,20 @@ document.addEventListener('touchmove', (event) => {
   if (event.touches?.length > 1) event.preventDefault();
 }, { passive: false });
 
+$('.map-home-button').addEventListener('click', () => {
+  $('mapView').classList.add('active');
+  $('chatView').classList.remove('active');
+  $('profileView').classList.remove('active');
+  document.querySelectorAll('.tab').forEach((item) => item.classList.remove('active'));
+  if (state.placing) cancelMarkerPlacement();
+  setTimeout(() => {
+    state.map?.resize();
+    focusMapOnUserIfEnabled();
+  }, 80);
+  loadEvents();
+
+});
+
 document.querySelectorAll('.tab').forEach((button) => {
   button.addEventListener('click', () => {
     document.querySelectorAll('.tab').forEach((item) => item.classList.toggle('active', item === button));
