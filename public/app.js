@@ -33,7 +33,8 @@ const state = {
   locationMarker: null, locationWatchId: null, locationStarted: false, hasInitialFix: false,
   chatMessages: [], chatTimer: null, chatLoading: false, chatSending: false, telegramVerified: false,
   selectedEvent: null, eventsTimer: null, route: null, routeEventId: null, routeLoading: false,
-  contextPopup: null, longPressTimer: null, longPressStart: null
+  contextPopup: null, longPressTimer: null, longPressStart: null,
+  routeSearchTimer: null, routeSearchController: null, routeSearchSequence: 0
 };
 
 // Keep the Mini App viewport fixed. Map gestures remain enabled inside #map.
@@ -380,39 +381,51 @@ async function buildRouteToSelectedEvent() {
 $('buildRouteBtn').addEventListener('click', buildRouteToSelectedEvent);
 $('closeRouteBtn').addEventListener('click', clearRoute);
 
+function renderRouteSearchMessage(message) {
+  const box = $('routeSearchResults');
+  box.replaceChildren();
+  const item = document.createElement('div');
+  item.className = 'map-search-empty';
+  item.textContent = message;
+  box.append(item);
+  box.hidden = false;
+}
+
 async function searchRouteAddress(query) {
   const cleanQuery = String(query || '').trim();
   const resultsBox = $('routeSearchResults');
+  const sequence = ++state.routeSearchSequence;
+  state.routeSearchController?.abort();
+  state.routeSearchController = null;
+
   if (cleanQuery.length < 3) {
-    showStatus('Введите адрес или название места.');
+    resultsBox.hidden = true;
+    resultsBox.replaceChildren();
     return;
   }
   if (!tg?.initData) {
-    showStatus('Откройте приложение через Telegram, чтобы построить маршрут.');
+    renderRouteSearchMessage('Откройте приложение через Telegram, чтобы искать адреса.');
     return;
   }
-  resultsBox.hidden = false;
-  resultsBox.replaceChildren();
-  const loading = document.createElement('div');
-  loading.className = 'map-search-empty';
-  loading.textContent = 'Ищем место…';
-  resultsBox.append(loading);
+
+  const controller = new AbortController();
+  state.routeSearchController = controller;
+  renderRouteSearchMessage('Ищем подходящие адреса…');
   try {
     const response = await fetch('/api/geocode', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ initData: tg.initData, query: cleanQuery }),
-      cache: 'no-store'
+      cache: 'no-store',
+      signal: controller.signal
     });
     const data = await response.json().catch(() => ({}));
+    if (sequence !== state.routeSearchSequence) return;
     if (!response.ok) throw new Error(data.error || 'Не удалось найти адрес.');
     resultsBox.replaceChildren();
     const results = Array.isArray(data.results) ? data.results : [];
     if (!results.length) {
-      const empty = document.createElement('div');
-      empty.className = 'map-search-empty';
-      empty.textContent = 'Ничего не найдено. Попробуйте уточнить адрес.';
-      resultsBox.append(empty);
+      renderRouteSearchMessage('Ничего не найдено. Попробуйте уточнить адрес.');
       return;
     }
     for (const result of results) {
@@ -421,23 +434,56 @@ async function searchRouteAddress(query) {
       item.className = 'map-search-result';
       item.textContent = result.label;
       item.addEventListener('click', () => {
+        clearTimeout(state.routeSearchTimer);
+        state.routeSearchController?.abort();
         $('routeSearchInput').value = result.label;
         resultsBox.hidden = true;
         buildRouteToPoint({ latitude: result.latitude, longitude: result.longitude }, result.label);
       });
       resultsBox.append(item);
     }
+    resultsBox.hidden = false;
   } catch (error) {
-    resultsBox.replaceChildren();
-    const failed = document.createElement('div');
-    failed.className = 'map-search-empty';
-    failed.textContent = error.message || 'Ошибка поиска адреса.';
-    resultsBox.append(failed);
+    if (error.name === 'AbortError' || sequence !== state.routeSearchSequence) return;
+    renderRouteSearchMessage(error.message || 'Ошибка поиска адреса.');
+  } finally {
+    if (sequence === state.routeSearchSequence) state.routeSearchController = null;
   }
 }
 
+function scheduleRouteAddressSearch() {
+  clearTimeout(state.routeSearchTimer);
+  const query = $('routeSearchInput').value.trim();
+  if (query.length < 3) {
+    state.routeSearchSequence++;
+    state.routeSearchController?.abort();
+    state.routeSearchController = null;
+    $('routeSearchResults').hidden = true;
+    $('routeSearchResults').replaceChildren();
+    return;
+  }
+  renderRouteSearchMessage('Подбираем варианты…');
+  // Nominatim is rate-limited to one request per second; debounce typing accordingly.
+  state.routeSearchTimer = setTimeout(() => searchRouteAddress(query), 1150);
+}
+
+$('routeSearchInput').addEventListener('input', scheduleRouteAddressSearch);
+$('routeSearchInput').addEventListener('focus', () => {
+  if ($('routeSearchInput').value.trim().length >= 3 && $('routeSearchResults').childElementCount) {
+    $('routeSearchResults').hidden = false;
+  }
+});
+$('routeSearchInput').addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') {
+    clearTimeout(state.routeSearchTimer);
+    state.routeSearchController?.abort();
+    $('routeSearchResults').hidden = true;
+    $('routeSearchInput').blur();
+  }
+});
 $('routeSearchForm').addEventListener('submit', (event) => {
   event.preventDefault();
+  clearTimeout(state.routeSearchTimer);
   searchRouteAddress($('routeSearchInput').value);
 });
 
