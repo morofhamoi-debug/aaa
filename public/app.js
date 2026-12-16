@@ -667,6 +667,7 @@ try {
     showMapPointMenu(event.lngLat);
   });
   state.map.on('load', () => {
+    requestAnimationFrame(() => state.map?.resize());
     status.textContent = 'Карта готова';
     setTimeout(() => status.classList.remove('visible'), 1800);
     loadEvents();
@@ -694,9 +695,17 @@ try {
       }
     });
   });
-  state.map.on('error', () => showStatus('Не удалось загрузить часть карты'));
-} catch {
-  showStatus('Карта недоступна');
+  state.map.on('error', (event) => {
+    console.error('MapLibre error:', event?.error || event);
+    if (!state.map?.loaded()) showStatus('Не удалось загрузить карту. Проверьте подключение и перезапустите приложение');
+  });
+  const resizeMap = () => { if (state.map) requestAnimationFrame(() => state.map?.resize()); };
+  window.addEventListener('resize', resizeMap, { passive: true });
+  window.visualViewport?.addEventListener('resize', resizeMap, { passive: true });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) resizeMap(); });
+} catch (error) {
+  console.error('Map initialization failed:', error);
+  showStatus('Не удалось запустить карту. Обновите приложение');
 }
 
 $('locateBtn').addEventListener('click', startLocation);
