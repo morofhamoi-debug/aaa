@@ -9,6 +9,7 @@
   "scripts": {
     "start": "node server/index.js",
     "check": "node --check server/index.js && node --check server/telegram-auth.js && node --check public/app.js && node --check public/settings.js && npm test",
-    "test": "node --test"
+    "test": "node --test",
+    "postinstall": "npm run check"
   }
 }
