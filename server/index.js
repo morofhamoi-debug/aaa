@@ -82,7 +82,7 @@ const fail = (res, error, fallback = 'Внутренняя ошибка серв
   send(res, error.status || 503, { error: error.message || fallback });
 
 const SETTINGS_KEYS = new Set([
-  'theme', 'compact', 'mapType', 'showDirection', 'autoRotate', 'showMarkers',
+  'theme', 'compact', 'mapType', 'mapTypeExplicit', 'showDirection', 'autoRotate', 'showMarkers',
   'markerSound', 'notifyMarkers', 'notifyMessages', 'notifyReplies',
   'notifyRouteEvents', 'notificationDistance'
 ]);

@@ -965,3 +965,73 @@ textarea::placeholder{color:var(--muted)}
   .map-action { transition-duration: 1ms; }
   .location-btn.location-loading { animation-duration: 1ms; animation-iteration-count: 1; }
 }
+
+
+/* Final map-control contract: one stable, touch-safe control with explicit icon states. */
+.map-action{
+  left:50%!important;
+  transform:translateX(-50%)!important;
+  width:190px!important;
+  height:50px!important;
+  min-height:50px;
+  padding:0 18px!important;
+  border:0!important;
+  border-radius:25px!important;
+  background:#111!important;
+  color:#fff!important;
+  -webkit-tap-highlight-color:transparent;
+  touch-action:manipulation;
+  isolation:isolate;
+}
+.map-action.is-collapsed{
+  left:16.6667%!important;
+  transform:translateX(-50%)!important;
+  clip-path:inset(0 calc(50% - 25px) 0 round 25px)!important;
+  -webkit-clip-path:inset(0 calc(50% - 25px) 0 round 25px)!important;
+}
+.map-action.is-expanded{
+  left:50%!important;
+  transform:translateX(-50%)!important;
+  clip-path:inset(0 round 25px)!important;
+  -webkit-clip-path:inset(0 round 25px)!important;
+}
+.map-action .map-action-menu,
+.map-action .map-action-plus,
+.map-action .map-action-label{color:#fff!important}
+.map-action .map-action-menu svg,
+.map-action .map-action-plus svg{
+  stroke:#fff!important;
+  fill:none!important;
+}
+.map-action.is-collapsed .map-action-menu{
+  left:50%;
+  opacity:1;
+  transform:translate(-50%,-50%) scale(1);
+}
+.map-action.is-collapsed .map-action-plus{opacity:0!important}
+.map-action.is-expanded .map-action-menu{opacity:0!important}
+.map-action.is-expanded .map-action-plus{
+  left:22px;
+  opacity:1!important;
+  transform:translateY(-50%) scale(1);
+}
+.map-action.is-expanded .map-action-label{
+  max-width:150px!important;
+  padding-left:25px;
+  opacity:1!important;
+  transform:none!important;
+}
+.map-action:disabled{opacity:1!important;pointer-events:none}
+.placement-confirm{
+  background:#111!important;
+  color:#fff!important;
+  -webkit-tap-highlight-color:transparent;
+  touch-action:manipulation;
+}
+.placement-confirm svg{stroke:#fff!important;fill:none!important}
+.map-wrap.has-route #addMarkerBtn{
+  transform:translateX(-50%) translateY(10px)!important;
+}
+@media(max-width:380px){
+  .map-action.is-collapsed{left:16.6667%!important;transform:translateX(-50%)!important}
+}
