@@ -110,7 +110,7 @@ const server = http.createServer(async (req, res) => {
 
   if (req.method === 'GET' && url.pathname === '/api/health') {
     return send(res, 200, {
-      ok: true, app: 'metki',
+      ok: true, app: 'metki', version: '0.1.0',
       databaseConfigured: supabaseReady(),
       telegramConfigured: Boolean(process.env.TELEGRAM_BOT_TOKEN)
     });
