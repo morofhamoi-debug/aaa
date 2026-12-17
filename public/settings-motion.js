@@ -109,7 +109,7 @@ export function createSettingsMotionController({
     screen.classList.remove('is-opening', 'is-revealing', 'is-closing');
     void screen.offsetWidth;
     screen.classList.add('is-closing');
-    closeTimer = setTimer(finishClose, 520);
+    closeTimer = setTimer(finishClose, 430);
     return true;
   }
 
