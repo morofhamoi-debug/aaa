@@ -89,14 +89,47 @@ function showInfo(title, message) {
   $('settingsInfoDialog').showModal();
 }
 
+let settingsCloseTimer = null;
+
 function openSettings() {
-  $('settingsScreen').hidden = false;
+  const screen = $('settingsScreen');
+  if (settingsCloseTimer) {
+    clearTimeout(settingsCloseTimer);
+    settingsCloseTimer = null;
+  }
+  screen.hidden = false;
+  screen.classList.remove('is-leaving');
+  screen.classList.add('is-entering');
   hydrateControls();
   updatePermissionLabel();
-  document.querySelector('.settings-screen')?.scrollTo({ top: 0, behavior: 'auto' });
+  screen.scrollTo({ top: 0, behavior: 'instant' });
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    screen.classList.remove('is-entering');
+  }));
 }
+
 function closeSettings() {
-  $('settingsScreen').hidden = true;
+  const screen = $('settingsScreen');
+  if (screen.hidden || screen.classList.contains('is-leaving')) return;
+  screen.classList.remove('is-entering');
+  screen.classList.add('is-leaving');
+
+  const finishClose = () => {
+    if (!screen.classList.contains('is-leaving')) return;
+    screen.hidden = true;
+    screen.classList.remove('is-leaving');
+    screen.removeEventListener('transitionend', onCloseTransition);
+    if (settingsCloseTimer) {
+      clearTimeout(settingsCloseTimer);
+      settingsCloseTimer = null;
+    }
+  };
+  const onCloseTransition = (event) => {
+    if (event.target === screen && event.propertyName === 'opacity') finishClose();
+  };
+
+  screen.addEventListener('transitionend', onCloseTransition);
+  settingsCloseTimer = window.setTimeout(finishClose, 520);
 }
 
 $('openSettingsBtn')?.addEventListener('click', openSettings);
