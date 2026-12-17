@@ -548,7 +548,7 @@ function ensureEventMarkerLayers() {
 
 function frameInitialMarkers(events) {
   const map = state.map;
-  if (!map || !events.length || state.hasFramedInitialMarkers
+  if (!map || !map.isStyleLoaded() || !events.length || state.hasFramedInitialMarkers
     || state.mapUserInteracted || hasRememberedLocationPermission()) return;
 
   const bounds = getEventMarkerBounds(events);
@@ -1260,7 +1260,10 @@ try {
     }
   });
   attachAdaptiveMapPerformance(state.map);
-  state.map.on('style.load', ensureEventMarkerLayers);
+  state.map.on('style.load', () => {
+    ensureEventMarkerLayers();
+    if (state.eventsLoaded) frameInitialMarkers([...state.markers.values()]);
+  });
   let initialMapLoaded = false;
   const initialStyleFallbackTimer = setTimeout(() => {
     if (initialMapLoaded || activeMapStyleUrl !== 'https://tiles.openfreemap.org/styles/liberty') return;
@@ -1307,6 +1310,7 @@ try {
   state.map.on('load', () => {
     initialMapLoaded = true;
     ensureEventMarkerLayers();
+    if (state.eventsLoaded) frameInitialMarkers([...state.markers.values()]);
     clearTimeout(initialStyleFallbackTimer);
     if (hasRememberedCompassPermission()
       || typeof tg?.DeviceOrientation?.start === 'function'
