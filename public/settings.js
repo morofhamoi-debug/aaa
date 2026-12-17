@@ -90,19 +90,29 @@ function showInfo(title, message) {
 }
 
 let settingsCloseTimer = null;
+let settingsCloseHandler = null;
 
-function openSettings() {
+function clearSettingsClose() {
   const screen = $('settingsScreen');
   if (settingsCloseTimer) {
     clearTimeout(settingsCloseTimer);
     settingsCloseTimer = null;
   }
+  if (settingsCloseHandler) {
+    screen.removeEventListener('transitionend', settingsCloseHandler);
+    settingsCloseHandler = null;
+  }
+}
+
+function openSettings() {
+  const screen = $('settingsScreen');
+  clearSettingsClose();
   screen.hidden = false;
   screen.classList.remove('is-leaving');
   screen.classList.add('is-entering');
   hydrateControls();
   updatePermissionLabel();
-  screen.scrollTo({ top: 0, behavior: 'instant' });
+  screen.scrollTo({ top: 0, behavior: 'auto' });
   requestAnimationFrame(() => requestAnimationFrame(() => {
     screen.classList.remove('is-entering');
   }));
@@ -111,6 +121,12 @@ function openSettings() {
 function closeSettings() {
   const screen = $('settingsScreen');
   if (screen.hidden || screen.classList.contains('is-leaving')) return;
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    screen.hidden = true;
+    screen.classList.remove('is-entering', 'is-leaving');
+    return;
+  }
+
   screen.classList.remove('is-entering');
   screen.classList.add('is-leaving');
 
@@ -118,18 +134,14 @@ function closeSettings() {
     if (!screen.classList.contains('is-leaving')) return;
     screen.hidden = true;
     screen.classList.remove('is-leaving');
-    screen.removeEventListener('transitionend', onCloseTransition);
-    if (settingsCloseTimer) {
-      clearTimeout(settingsCloseTimer);
-      settingsCloseTimer = null;
-    }
+    clearSettingsClose();
   };
-  const onCloseTransition = (event) => {
+  settingsCloseHandler = (event) => {
     if (event.target === screen && event.propertyName === 'opacity') finishClose();
   };
 
-  screen.addEventListener('transitionend', onCloseTransition);
-  settingsCloseTimer = window.setTimeout(finishClose, 520);
+  screen.addEventListener('transitionend', settingsCloseHandler);
+  settingsCloseTimer = window.setTimeout(finishClose, 560);
 }
 
 $('openSettingsBtn')?.addEventListener('click', openSettings);
