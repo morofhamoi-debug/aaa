@@ -1,11 +1,11 @@
 /*
- * Lightweight adaptive render-quality controller for MapLibre.
+ * Adaptive MapLibre render-quality controller.
  *
- * The browser/OS chooses the actual display refresh rate. This module never
- * creates a competing animation loop or claims to unlock a refresh rate that
- * the WebView does not expose. It measures requestAnimationFrame cadence and
- * MapLibre render intervals during camera movement, then adjusts only the
- * canvas pixel ratio between gestures when sustained render pressure is observed.
+ * The browser and operating system own the actual display refresh rate.
+ * This module measures requestAnimationFrame cadence only while the map is
+ * idle, then compares it with MapLibre's real render cadence during gestures.
+ * It never creates a competing animation loop or claims to unlock a refresh
+ * rate that the WebView does not expose.
  */
 export function attachAdaptiveMapPerformance(
   map,
@@ -41,7 +41,7 @@ export function attachAdaptiveMapPerformance(
   };
 
   function sampleRefreshCadence() {
-    if (disposed || refreshSampling || documentRef?.visibilityState === 'hidden') return;
+    if (disposed || refreshSampling || moving || documentRef?.visibilityState === 'hidden') return;
     refreshSampling = true;
     const intervals = [];
     let previousTimestamp = 0;
@@ -49,6 +49,10 @@ export function attachAdaptiveMapPerformance(
 
     const tick = (timestamp) => {
       if (disposed) return;
+      if (moving || documentRef?.visibilityState === 'hidden') {
+        refreshSampling = false;
+        return;
+      }
       if (previousTimestamp) {
         const interval = timestamp - previousTimestamp;
         if (interval >= 4 && interval <= 40) intervals.push(interval);
@@ -61,6 +65,7 @@ export function attachAdaptiveMapPerformance(
         return;
       }
 
+      // Ignore warm-up frames; median resists occasional timer jitter.
       const measured = median(intervals.slice(4));
       if (measured && Number.isFinite(measured)) targetFrameMs = measured;
       refreshSampling = false;
@@ -91,34 +96,30 @@ export function attachAdaptiveMapPerformance(
   function onMoveEnd() {
     moving = false;
     lastRenderAt = 0;
-    if (renderIntervals.length < 8) {
-      renderIntervals = [];
-      return;
-    }
+    if (renderIntervals.length >= 8) {
+      const sorted = [...renderIntervals].sort((a, b) => a - b);
+      const p90 = sorted[Math.min(sorted.length - 1, Math.ceil(sorted.length * 0.9) - 1)];
+      const slowFrameThreshold = targetFrameMs * 1.35;
+      const smoothFrameThreshold = targetFrameMs * 1.12;
 
-    const sorted = [...renderIntervals].sort((a, b) => a - b);
-    const p90 = sorted[Math.min(sorted.length - 1, Math.ceil(sorted.length * 0.9) - 1)];
-    const slowFrameThreshold = targetFrameMs * 1.45;
-    const smoothFrameThreshold = targetFrameMs * 1.18;
-
-    if (p90 > slowFrameThreshold && currentPixelRatio > minimumPixelRatio) {
-      const nextRatio = Math.max(minimumPixelRatio, Math.round((currentPixelRatio - 0.25) * 100) / 100);
-      if (nextRatio < currentPixelRatio) {
-        currentPixelRatio = nextRatio;
-        map.setPixelRatio(currentPixelRatio);
-      }
-      stableGestures = 0;
-    } else if (p90 <= smoothFrameThreshold && currentPixelRatio < nativePixelRatio) {
-      stableGestures += 1;
-      if (stableGestures >= 3) {
-        currentPixelRatio = Math.min(nativePixelRatio, Math.round((currentPixelRatio + 0.25) * 100) / 100);
-        map.setPixelRatio(currentPixelRatio);
+      if (p90 > slowFrameThreshold && currentPixelRatio > minimumPixelRatio) {
+        const nextRatio = Math.max(minimumPixelRatio, Math.round((currentPixelRatio - 0.25) * 100) / 100);
+        if (nextRatio < currentPixelRatio) {
+          currentPixelRatio = nextRatio;
+          map.setPixelRatio(currentPixelRatio);
+        }
+        stableGestures = 0;
+      } else if (p90 <= smoothFrameThreshold && currentPixelRatio < nativePixelRatio) {
+        stableGestures += 1;
+        if (stableGestures >= 3) {
+          currentPixelRatio = Math.min(nativePixelRatio, Math.round((currentPixelRatio + 0.25) * 100) / 100);
+          map.setPixelRatio(currentPixelRatio);
+          stableGestures = 0;
+        }
+      } else {
         stableGestures = 0;
       }
-    } else {
-      stableGestures = 0;
     }
-
     renderIntervals = [];
   }
 
@@ -127,22 +128,26 @@ export function attachAdaptiveMapPerformance(
       moving = false;
       renderIntervals = [];
       lastRenderAt = 0;
-    } else {
+    } else if (map.loaded?.() && !map.isMoving?.()) {
       sampleRefreshCadence();
+    } else {
+      map.once?.('idle', sampleRefreshCadence);
     }
   }
 
   map.on('movestart', onMoveStart);
   map.on('render', onRender);
   map.on('moveend', onMoveEnd);
+  // Do not mistake a busy startup/loading period for the screen's refresh rate.
+  map.on('idle', sampleRefreshCadence);
   documentRef?.addEventListener?.('visibilitychange', onVisibilityChange);
-  sampleRefreshCadence();
 
   return () => {
     disposed = true;
     map.off?.('movestart', onMoveStart);
     map.off?.('render', onRender);
     map.off?.('moveend', onMoveEnd);
+    map.off?.('idle', sampleRefreshCadence);
     documentRef?.removeEventListener?.('visibilitychange', onVisibilityChange);
   };
 }
