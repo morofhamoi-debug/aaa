@@ -635,3 +635,11 @@ textarea::placeholder{color:var(--muted)}
 :root[data-compact="true"] .settings-row,:root[data-compact="true"] .settings-action-row{min-height:47px;padding-block:7px}
 :root[data-compact="true"] .profile-settings-entry{margin-top:11px;padding-block:11px}
 @media(prefers-reduced-motion:reduce){.settings-screen{animation:none}.settings-switch,.settings-switch:before{transition:none}}
+
+
+:root[data-show-direction="false"] .location-direction{opacity:0!important}
+:root[data-compact="true"] .section-heading{padding:15px 16px 7px}
+:root[data-compact="true"] .profile-card{margin:11px 14px;padding:17px 14px}
+:root[data-compact="true"] .profile-grid{margin-top:16px;padding-top:12px}
+:root[data-compact="true"] .chat-message{margin-bottom:7px}
+:root[data-compact="true"] .chat-composer{padding-top:7px;padding-bottom:calc(7px + env(safe-area-inset-bottom))}
