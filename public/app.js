@@ -14,6 +14,8 @@ const HAPTIC_CONTROL_SELECTOR = [
   'input[type="button"]',
   'input[type="submit"]',
   'input[type="reset"]',
+  'input[type="checkbox"]',
+  'select',
   'summary'
 ].join(', ');
 
@@ -54,10 +56,23 @@ document.addEventListener('click', (event) => {
 }, true);
 
 const colorScheme = window.matchMedia('(prefers-color-scheme: dark)');
-// Bright provides a more colorful, navigation-oriented road hierarchy.
-const mapStyleForScheme = (dark) => dark
-  ? 'https://tiles.openfreemap.org/styles/dark'
-  : 'https://tiles.openfreemap.org/styles/bright';
+const SETTINGS_STORAGE_KEY = 'metki-settings-v1';
+function readAppSettings() {
+  try { return JSON.parse(localStorage.getItem(SETTINGS_STORAGE_KEY) || '{}') || {}; }
+  catch { return {}; }
+}
+function currentThemeIsDark() {
+  const theme = readAppSettings().theme || 'system';
+  return theme === 'dark' || (theme === 'system' && colorScheme.matches);
+}
+const mapStyleForScheme = (dark) => {
+  const type = readAppSettings().mapType || 'auto';
+  if (type === 'standard') return 'https://tiles.openfreemap.org/styles/positron';
+  if (type === 'navigation') return 'https://tiles.openfreemap.org/styles/liberty';
+  if (type === 'dark') return 'https://tiles.openfreemap.org/styles/dark';
+  return dark ? 'https://tiles.openfreemap.org/styles/dark' : 'https://tiles.openfreemap.org/styles/bright';
+};
+let activeMapStyleUrl = mapStyleForScheme(currentThemeIsDark());
 
 function applyAppTheme(dark) {
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
@@ -65,7 +80,7 @@ function applyAppTheme(dark) {
   tg?.setHeaderColor?.(dark ? '#111820' : '#f5f7fa');
   tg?.setBackgroundColor?.(dark ? '#111820' : '#f5f7fa');
 }
-applyAppTheme(colorScheme.matches);
+applyAppTheme(currentThemeIsDark());
 
 const $ = (id) => document.getElementById(id);
 const views = ['mapView', 'chatView', 'profileView'];
@@ -90,11 +105,11 @@ const rememberCompassPermission = () => {
   catch { /* Sensor access can still work for the current app session. */ }
 };
 const state = {
-  map: null, placing: false, point: null, markers: new Map(), user: null, events: [],
+  map: null, placing: false, point: null, markers: new Map(), user: null, events: [], eventsLoaded: false,
   locationMarker: null, locationWatchId: null, locationStarted: false, hasInitialFix: false,
   gpsHeading: null, compassListening: false, compassHeading: null, compassHasFirstReading: false,
   telegramCompassFailed: false, compassCheckTimer: null,
-  chatMessages: [], chatTimer: null, chatLoading: false, chatSending: false, telegramVerified: false,
+  chatMessages: [], chatTimer: null, chatLoading: false, chatSending: false, chatHasLoaded: false, telegramVerified: false,
   selectedEvent: null, eventsTimer: null, route: null, routeEventId: null, routeLoading: false,
   contextPopup: null, longPressTimer: null, longPressStart: null,
   routeSearchTimer: null, routeSearchController: null, routeSearchSequence: 0,
@@ -187,7 +202,7 @@ function initials(user) {
 function renderProfile(user) {
   if (!user) return;
   state.user = user;
-  $('profileName').textContent = [user.first_name, user.last_name].filter(Boolean).join(' ') || 'Пользователь Telegram';
+  $('profileName').textContent = user.display_name || [user.first_name, user.last_name].filter(Boolean).join(' ') || 'Пользователь Telegram';
   $('profileUsername').textContent = user.username ? '@' + user.username : 'Пользователь Telegram';
   const avatar = $('avatar');
   avatar.replaceChildren();
@@ -251,6 +266,7 @@ function formatTime(value) {
 function addMapMarker(event) {
   if (!state.map || state.markers.has(event.id)) return;
   const element = markerElement();
+  element.style.display = readAppSettings().showMarkers === false ? 'none' : '';
   element.addEventListener('click', (click) => {
     click.stopPropagation();
     openDetails(event);
@@ -267,7 +283,12 @@ async function loadEvents() {
     if (!response.ok) throw new Error('Не удалось загрузить метки');
     const data = await response.json();
     const activeEvents = Array.isArray(data.events) ? data.events : [];
+    const previousIds = new Set(state.events.map((event) => event.id));
     const activeIds = new Set(activeEvents.map((event) => event.id));
+    const newEvents = state.eventsLoaded
+      ? activeEvents.filter((event) => !previousIds.has(event.id))
+      : [];
+    state.eventsLoaded = true;
     for (const [id, marker] of state.markers) {
       if (!activeIds.has(id)) {
         marker.remove();
@@ -276,6 +297,7 @@ async function loadEvents() {
     }
     state.events = activeEvents;
     state.events.forEach(addMapMarker);
+    if (newEvents.length) window.dispatchEvent(new CustomEvent('metki:new-markers', { detail: { events: newEvents } }));
     if (state.selectedEvent && !activeIds.has(state.selectedEvent.id)) {
       state.selectedEvent = null;
       $('detailSheet').hidden = true;
@@ -653,6 +675,7 @@ function applyLocationArrowHeading(heading) {
   const normalized = normalizeCompassHeading(heading);
   if (!state.locationMarker || normalized === null) return;
   state.locationMarker.getElement().style.setProperty('--bearing', normalized + 'deg');
+  if (readAppSettings().autoRotate && state.map) state.map.rotateTo(normalized, { duration: 260 });
 }
 
 function getCompassHeadingFromEvent(event) {
@@ -889,7 +912,7 @@ function startLocation({ silent = false } = {}) {
 try {
   state.map = new maplibregl.Map({
     container: 'map',
-    style: mapStyleForScheme(colorScheme.matches),
+    style: activeMapStyleUrl,
     center: [37.6173, 55.7558],
     zoom: 3.3,
     minZoom: 2,
@@ -945,26 +968,31 @@ try {
     if (hasRememberedLocationPermission()) startLocation({ silent: true });
     if (!state.eventsTimer) {
       state.eventsTimer = setInterval(() => {
-        if ($('mapView').classList.contains('active')) loadEvents();
+        if ($('mapView').classList.contains('active') || readAppSettings().notifyMarkers || readAppSettings().markerSound) loadEvents();
       }, 15000);
     }
   });
 
   // Keep the basemap and surrounding interface in sync with the device appearance.
-  colorScheme.addEventListener('change', (event) => {
+  colorScheme.addEventListener('change', () => {
+    if ((readAppSettings().theme || 'system') !== 'system') return;
     const center = state.map.getCenter();
     const zoom = state.map.getZoom();
     const bearing = state.map.getBearing();
     const pitch = state.map.getPitch();
-    applyAppTheme(event.matches);
-    state.map.setStyle(mapStyleForScheme(event.matches));
-    state.map.once('style.load', () => {
-      state.map.jumpTo({ center, zoom, bearing, pitch });
-      if (state.route) {
-        ensureRouteLayers();
-        fitActiveRoute();
-      }
-    });
+    applyAppTheme(currentThemeIsDark());
+    const nextStyle = mapStyleForScheme(currentThemeIsDark());
+    if (nextStyle !== activeMapStyleUrl) {
+      activeMapStyleUrl = nextStyle;
+      state.map.setStyle(nextStyle);
+      state.map.once('style.load', () => {
+        state.map.jumpTo({ center, zoom, bearing, pitch });
+        if (state.route) {
+          ensureRouteLayers();
+          fitActiveRoute();
+        }
+      });
+    }
   });
   state.map.on('error', () => showStatus('Не удалось загрузить часть карты'));
 } catch {
@@ -1261,7 +1289,15 @@ async function loadChatMessages() {
       if (response.status === 401) throw new Error('Telegram не подтвердил вход. Закройте приложение и откройте его через кнопку Mini App в боте.');
       throw new Error(data.error || 'Не удалось загрузить чат.');
     }
-    renderChatMessages(Array.isArray(data.messages) ? data.messages : []);
+    const incomingMessages = Array.isArray(data.messages) ? data.messages : [];
+    const previousMessageIds = new Set(state.chatMessages.map((item) => item.id));
+    const newMessages = state.chatHasLoaded
+      ? incomingMessages.filter((item) => !previousMessageIds.has(item.id)
+        && String(item.author_telegram_id) !== String(currentTelegramId()))
+      : [];
+    renderChatMessages(incomingMessages);
+    state.chatHasLoaded = true;
+    if (newMessages.length) window.dispatchEvent(new CustomEvent('metki:new-messages', { detail: { messages: newMessages } }));
     const myMessages = state.chatMessages.filter((item) => String(item.author_telegram_id) === String(currentTelegramId())).length;
     if ($('myMessagesCount')) $('myMessagesCount').textContent = String(myMessages);
     state.chatAuthError = false;
@@ -1347,6 +1383,11 @@ async function initProfile() {
     state.telegramVerified = true;
     state.chatAuthError = false;
     renderProfile(data.user);
+    if (data.stats) {
+      $('myMarkersCount').textContent = String(data.stats.markers || 0);
+      $('myMessagesCount').textContent = String(data.stats.messages || 0);
+    }
+    window.dispatchEvent(new CustomEvent('metki:session-ready', { detail: data }));
     updateChatAvailability();
     $('authNote').textContent = 'Telegram-аккаунт подтверждён.';
     if ($('chatView').classList.contains('active')) loadChatMessages();
@@ -1371,3 +1412,53 @@ async function initProfile() {
 
 updateChatAvailability();
 initProfile();
+if (!state.chatTimer) {
+  state.chatTimer = setInterval(() => {
+    if ($('chatView').classList.contains('active') || readAppSettings().notifyMessages) loadChatMessages();
+  }, 5000);
+}
+
+window.MetkiApp = {
+  getCurrentLocation() {
+    if (!state.locationMarker) return null;
+    const point = state.locationMarker.getLngLat();
+    return { latitude: point.lat, longitude: point.lng };
+  },
+  showStatus,
+  getTelegramInitData() { return tg?.initData || ''; },
+  getUser() { return state.user; }
+};
+
+window.addEventListener('metki:settings-change', (event) => {
+  const settings = event.detail || readAppSettings();
+  const dark = settings.theme === 'dark' || (settings.theme === 'system' && colorScheme.matches);
+  applyAppTheme(dark);
+  document.documentElement.dataset.compact = String(Boolean(settings.compact));
+  document.documentElement.dataset.showDirection = String(settings.showDirection !== false);
+  if (!state.map) return;
+  for (const marker of state.markers.values()) {
+    marker.getElement().style.display = settings.showMarkers === false ? 'none' : '';
+  }
+  const nextStyle = mapStyleForScheme(dark);
+  if (nextStyle !== activeMapStyleUrl) {
+    const center = state.map.getCenter();
+    const zoom = state.map.getZoom();
+    const bearing = state.map.getBearing();
+    const pitch = state.map.getPitch();
+    activeMapStyleUrl = nextStyle;
+    state.map.setStyle(nextStyle);
+    state.map.once('style.load', () => {
+      state.map.jumpTo({ center, zoom, bearing, pitch });
+      if (state.route) {
+        ensureRouteLayers();
+        fitActiveRoute();
+      }
+    });
+  }
+  if (settings.autoRotate) {
+    const heading = state.compassHeading ?? state.gpsHeading;
+    if (Number.isFinite(heading)) state.map.rotateTo(heading, { duration: 300 });
+  }
+});
+document.documentElement.dataset.compact = String(Boolean(readAppSettings().compact));
+document.documentElement.dataset.showDirection = String(readAppSettings().showDirection !== false);
