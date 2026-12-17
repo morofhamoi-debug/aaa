@@ -546,11 +546,3 @@ textarea::placeholder{color:var(--muted)}
 :where(button, [role="button"], a[href], summary):active:not(:disabled):not([aria-disabled="true"]) {
   filter: brightness(.94);
 }
-
-/* Dedicated device-compass control beside the location button. */
-.topbar-actions{display:flex;align-items:center;gap:8px;flex:0 0 auto}
-.topbar-actions .icon-button{flex:0 0 42px}
-.compass-btn{transition:background .2s,color .2s,transform .2s}
-.compass-btn svg{width:22px;height:22px}
-.compass-btn.compass-active{background:#e8f1ff;color:#1768d2;box-shadow:inset 0 0 0 1px rgba(38,121,236,.16)}
-:root[data-theme="dark"] .compass-btn.compass-active{background:#203b5a;color:#83b8ff;box-shadow:inset 0 0 0 1px rgba(131,184,255,.2)}
