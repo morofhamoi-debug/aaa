@@ -179,6 +179,11 @@
       </section>
 
       <section class="settings-group">
+        <h2>Юридическая информация</h2>
+        <button class="settings-action-row" id="openLegalCenterBtn" type="button"><span><b>Документы и конфиденциальность</b><small>Политика, соглашение, согласия и управление данными</small></span><span class="settings-row-arrow">›</span></button>
+      </section>
+
+      <section class="settings-group">
         <h2>О приложении</h2>
         <div class="settings-account-meta"><span>Версия</span><b id="settingsAppVersion">Проверяется…</b></div>
         <button class="settings-action-row" id="checkUpdatesBtn" type="button"><span><b>Проверить обновления</b><small id="updateStatus">Проверить доступность сервера</small></span><span class="settings-row-arrow">›</span></button>
@@ -192,6 +197,44 @@
         </form>
       </section>
       <p class="settings-footer">МЕТКИ · Карта дорожных событий</p>
+    </section>
+
+
+    <section class="legal-screen" id="legalScreen" aria-label="Юридическая информация" hidden>
+      <header class="legal-header">
+        <button class="settings-back" id="legalBackBtn" type="button" aria-label="Назад"><svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg></button>
+        <div><h1>Юридическая информация</h1><p>Документы и конфиденциальность</p></div>
+      </header>
+      <div class="legal-notice" id="legalNotice" role="status">Загружаем документы…</div>
+      <div class="legal-list" id="legalList"></div>
+      <section class="legal-consents" id="legalConsents" hidden>
+        <h2>Согласия</h2>
+        <p>Каждое согласие оформляется отдельно. Проекты документов нельзя принять.</p>
+        <div id="legalConsentItems"></div>
+      </section>
+      <section class="legal-privacy-tools" id="legalPrivacyTools">
+        <h2>Управление персональными данными</h2>
+        <p>Вы можете направить оператору запрос на доступ, исправление, ограничение обработки или удаление данных.</p>
+        <label for="privacyRequestType">Тип запроса</label>
+        <select id="privacyRequestType">
+          <option value="access">Получить информацию о моих данных</option>
+          <option value="rectify">Исправить данные</option>
+          <option value="restrict">Ограничить обработку</option>
+          <option value="withdraw_consent">Отозвать согласие</option>
+          <option value="erase">Удалить данные / аккаунт</option>
+        </select>
+        <label for="privacyRequestDetails">Комментарий (необязательно)</label>
+        <textarea id="privacyRequestDetails" maxlength="1000" rows="3" placeholder="Укажите, какие данные или действия относятся к запросу"></textarea>
+        <button class="settings-primary" id="submitPrivacyRequestBtn" type="button">Отправить запрос</button>
+        <p class="legal-request-status" id="privacyRequestStatus" role="status"></p>
+        <div class="legal-request-history" id="privacyRequestHistory"></div>
+      </section>
+      <article class="legal-document" id="legalDocument" hidden>
+        <button class="legal-document-back" id="legalDocumentBackBtn" type="button">‹ Все документы</button>
+        <div class="legal-document-meta" id="legalDocumentMeta"></div>
+        <h2 id="legalDocumentTitle"></h2>
+        <pre id="legalDocumentContent"></pre>
+      </article>
     </section>
 
     <dialog class="settings-dialog" id="settingsInfoDialog">
@@ -214,5 +257,6 @@
   </main>
   <script src="/app.js?v=20261217-map-performance-2" type="module"></script>
   <script src="/settings.js?v=20261217-map-performance-2" type="module"></script>
+  <script src="/legal.js?v=20261217-legal-1" type="module"></script>
 </body>
 </html>

@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { validateTelegramInitData } from './telegram-auth.js';
+import { handleLegalRequest } from './legal.js';
 
 const root = resolve(fileURLToPath(new URL('../public/', import.meta.url)));
 const port = Number(process.env.PORT || 3000);
@@ -107,6 +108,16 @@ const getMetkiProfile = async (telegramId) => {
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://' + (req.headers.host || 'localhost'));
+
+  if (url.pathname === '/api/legal/documents'
+    || url.pathname === '/api/legal/consents'
+    || url.pathname === '/api/privacy/requests') {
+    await handleLegalRequest({ req, res, url, authenticate, readJson, supabaseRequest, send, fail });
+    return;
+  }
+  if (url.pathname.startsWith('/api/legal/') || url.pathname.startsWith('/api/privacy/')) {
+    return send(res, 404, { error: 'Юридический API-маршрут не найден.' });
+  }
 
   if (req.method === 'GET' && url.pathname === '/api/health') {
     return send(res, 200, {
