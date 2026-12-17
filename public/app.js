@@ -965,7 +965,7 @@ try {
     if (hasRememberedLocationPermission()) startLocation({ silent: true });
     if (!state.eventsTimer) {
       state.eventsTimer = setInterval(() => {
-        if ($('mapView').classList.contains('active')) loadEvents();
+        if ($('mapView').classList.contains('active') || readAppSettings().notifyMarkers) loadEvents();
       }, 15000);
     }
   });
@@ -1408,6 +1408,11 @@ async function initProfile() {
 
 updateChatAvailability();
 initProfile();
+if (!state.chatTimer) {
+  state.chatTimer = setInterval(() => {
+    if ($('chatView').classList.contains('active') || readAppSettings().notifyMessages) loadChatMessages();
+  }, 5000);
+}
 
 window.MetkiApp = {
   getCurrentLocation() {
