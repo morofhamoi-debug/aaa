@@ -1111,6 +1111,9 @@ try {
     touchPitch: false,
     cooperativeGestures: false,
     attributionControl: false,
+    // Avoid rendering a mobile canvas at 3x density before performance is known.
+    // The adaptive controller can raise this toward the device's native DPR later.
+    pixelRatio: Math.min(Math.max(1, Number(window.devicePixelRatio) || 1), 2),
     canvasContextAttributes: {
       antialias: false,
       preserveDrawingBuffer: false,
