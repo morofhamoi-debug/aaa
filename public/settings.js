@@ -121,7 +121,7 @@ function openSettings() {
   clearSettingsClose();
   clearSettingsReveal();
   screen.hidden = false;
-  screen.classList.remove('is-leaving');
+  screen.classList.remove('is-entering', 'is-leaving');
   hydrateControls();
   updatePermissionLabel();
   screen.scrollTo({ top: 0, behavior: 'auto' });
@@ -165,11 +165,11 @@ function closeSettings() {
     clearSettingsClose();
   };
   settingsCloseHandler = (event) => {
-    if (event.target === screen && event.propertyName === 'opacity') finishClose();
+    if (event.target === screen && event.propertyName === 'transform') finishClose();
   };
 
   screen.addEventListener('transitionend', settingsCloseHandler);
-  settingsCloseTimer = window.setTimeout(finishClose, 560);
+  settingsCloseTimer = window.setTimeout(finishClose, 620);
 }
 
 $('openSettingsBtn')?.addEventListener('click', openSettings);
