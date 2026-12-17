@@ -80,6 +80,7 @@ function hydrateControls() {
   $('settingDistance').value = String(settings.notificationDistance || 3);
   $('settingDisplayName').value = currentUser?.display_name || '';
   $('settingsTelegramId').textContent = currentUser?.id ? String(currentUser.id) : 'Недоступен';
+  $('settingsTelegramUsername').textContent = currentUser?.username ? '@' + currentUser.username : 'Без username';
 }
 
 function showInfo(title, message) {
@@ -390,6 +391,7 @@ window.addEventListener('metki:session-ready', (event) => {
   if (currentUser) {
     $('settingDisplayName').value = currentUser.display_name || '';
     $('settingsTelegramId').textContent = String(currentUser.id);
+    $('settingsTelegramUsername').textContent = currentUser.username ? '@' + currentUser.username : 'Без username';
   }
   if (data.stats) {
     $('settingsMarkerCount').textContent = String(data.stats.markers || 0);
