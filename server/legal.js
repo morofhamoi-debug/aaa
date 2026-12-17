@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 const DOCUMENT_TYPES = new Set([
   'terms_of_use',
   'personal_data_consent',
@@ -57,7 +59,7 @@ export async function handleLegalRequest(context) {
       }
 
       const docs = await supabaseRequest(
-        'metki_legal_documents?select=document_type,version,status,effective_at&document_type=eq.'
+        'metki_legal_documents?select=document_type,version,status,effective_at,content&document_type=eq.'
           + encodeURIComponent(documentType) + '&version=eq.' + encodeURIComponent(version) + '&limit=1'
       );
       const doc = docs?.[0];
@@ -65,16 +67,17 @@ export async function handleLegalRequest(context) {
         return send(res, 409, { error: 'Эта редакция документа ещё не опубликована и не может быть принята.' });
       }
 
-      if (action === 'revoked') {
-        const previous = await supabaseRequest(
+      const previous = await supabaseRequest(
           'metki_user_consents?select=id,action&telegram_id=eq.' + encodeURIComponent(user.id)
             + '&document_type=eq.' + encodeURIComponent(documentType)
             + '&document_version=eq.' + encodeURIComponent(version)
             + '&order=created_at.desc&limit=1'
-        );
-        if (!previous?.[0] || previous[0].action !== 'accepted') {
-          return send(res, 409, { error: 'Нет действующего согласия этой редакции для отзыва.' });
-        }
+      );
+      if (action === 'accepted' && previous?.[0]?.action === 'accepted') {
+        return send(res, 200, { saved: true, alreadyRecorded: true });
+      }
+      if (action === 'revoked' && (!previous?.[0] || previous[0].action !== 'accepted')) {
+        return send(res, 409, { error: 'Нет действующего согласия этой редакции для отзыва.' });
       }
 
       const rows = await supabaseRequest('metki_user_consents', {
@@ -85,6 +88,7 @@ export async function handleLegalRequest(context) {
           document_type: documentType,
           document_version: version,
           action,
+          document_checksum: createHash('sha256').update(String(doc.content || ''), 'utf8').digest('hex'),
           source: 'telegram_mini_app'
         })
       });
@@ -109,7 +113,7 @@ export async function handleLegalRequest(context) {
       const user = authenticate(req.headers['x-telegram-init-data']);
       if (!user) return send(res, 401, { error: 'Подтвердите аккаунт через Telegram.' });
       const rows = await supabaseRequest(
-        'metki_privacy_requests?select=id,request_type,status,created_at,processed_at,operator_note&telegram_id=eq.'
+        'metki_privacy_requests?select=id,request_type,status,created_at,processed_at&telegram_id=eq.'
           + encodeURIComponent(user.id) + '&order=created_at.desc&limit=50'
       );
       return send(res, 200, { requests: rows || [] });
