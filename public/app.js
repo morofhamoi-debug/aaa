@@ -1194,7 +1194,7 @@ function updateCurrentLocation(position, shouldCenter = false) {
 }
 
 function focusMapOnUserIfEnabled() {
-  if (!state.map || state.route || !hasRememberedLocationPermission()) return;
+  if (!state.map || state.route || !state.eventsLoaded || !hasRememberedLocationPermission()) return;
 
   // If live markers exist, keep them in view. The location button remains the
   // explicit control for centering the camera on the device.
@@ -1217,6 +1217,8 @@ function startLocation({ silent = false } = {}) {
   if (state.locationStarted) {
     if (state.locationMarker) {
       const coordinates = state.locationMarker.getLngLat();
+      state.hasFramedInitialMarkers = true;
+      state.hasInitialFix = true;
       state.map?.flyTo({ center: [coordinates.lng, coordinates.lat], zoom: 17.2, duration: 850, essential: true });
     }
     return;
