@@ -14,6 +14,8 @@ const HAPTIC_CONTROL_SELECTOR = [
   'input[type="button"]',
   'input[type="submit"]',
   'input[type="reset"]',
+  'input[type="checkbox"]',
+  'select',
   'summary'
 ].join(', ');
 
