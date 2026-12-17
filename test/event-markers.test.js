@@ -63,3 +63,42 @@ test('handles non-array responses without throwing', () => {
     features: []
   });
 });
+
+test('initial viewport prioritizes active markers over a remembered user location', async () => {
+  const { getInitialMapViewport } = await import('../public/event-markers.js');
+  const viewport = getInitialMapViewport([
+    { id: 'a', latitude: 45.1143, longitude: 38.9404 },
+    { id: 'b', latitude: 45.1193, longitude: 38.9420 }
+  ], { lat: 56.0, lng: 37.0 });
+
+  assert.equal(viewport.kind, 'markers');
+  assert.deepEqual(viewport.bounds, [[38.9404, 45.1143], [38.942, 45.1193]]);
+  assert.equal(viewport.maxZoom, 14.5);
+});
+
+test('initial viewport uses device location only when there are no active markers', async () => {
+  const { getInitialMapViewport } = await import('../public/event-markers.js');
+  assert.deepEqual(getInitialMapViewport([], { latitude: 56, longitude: 37 }), {
+    kind: 'location',
+    center: [37, 56],
+    zoom: 14.5
+  });
+});
+
+test('initial viewport never overrides a deliberate manual map movement', async () => {
+  const { getInitialMapViewport } = await import('../public/event-markers.js');
+  assert.equal(getInitialMapViewport([
+    { id: 'a', latitude: 45, longitude: 38 }
+  ], { lat: 56, lng: 37 }, true), null);
+});
+
+test('initial viewport handles a single marker with a close zoom', async () => {
+  const { getInitialMapViewport } = await import('../public/event-markers.js');
+  assert.deepEqual(getInitialMapViewport([
+    { id: 'a', latitude: 45, longitude: 38 }
+  ], null), {
+    kind: 'markers',
+    center: [38, 45],
+    zoom: 14.5
+  });
+});
