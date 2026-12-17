@@ -322,7 +322,7 @@ async function openUserDetail(id) {
       (p.moderation_note ? '<div class="detail-line"><span>Причина</span><span>' + esc(p.moderation_note) + '</span></div>' : '') +
     '</section>' +
     '<section class="dialog-section"><h3>Управление доступом к приложению</h3>' +
-      (isOwner ? '<p class="muted">У владельца проекта бессрочный доступ. Изменять его нельзя.</p>' :
+      (isOwner ? '<p class="muted">У владельца проекта бессрочный доступ. Изменять его нельзя.</p>' : isAdmin ? '<p class="muted">Администраторы имеют постоянный доступ. Чтобы ограничить доступ, сначала снимите административную роль.</p>' :
         '<form class="dialog-form" id="accessForm"><label for="accessExpiresAt">Доступ до (оставьте пустым для «Навсегда»)</label><input id="accessExpiresAt" type="datetime-local" value="' + esc(localDateTimeValue(p.access_expires_at)) + '"><button class="button primary" type="submit">Сохранить срок доступа</button></form>') +
     '</section>' +
     (state.admin?.isOwner && !isOwner && !p.is_env_admin ? '<section class="dialog-section"><h3>Права администратора</h3><form class="dialog-form" id="roleForm"><p class="muted">' + (isAdmin ? 'Пользователь сейчас имеет права администратора.' : 'Назначить этому пользователю права администратора.') + '</p><button class="button ' + (isAdmin ? 'secondary' : 'primary') + '" type="submit">' + (isAdmin ? 'Снять права администратора' : 'Сделать администратором') + '</button></form></section>' : '') +
