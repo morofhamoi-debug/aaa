@@ -268,6 +268,12 @@ export async function handleAdminRequest(req, res, dependencies) {
       if (!['keep', 'hide', 'dismiss'].includes(action)) {
         send(res, 400, { error: 'Недопустимое действие с жалобой.' }); return true;
       }
+      const openReports = await supabaseRequest(
+        'metki_event_reports?select=event_id,reporter_telegram_id,reason&event_id=eq.' + encodeURIComponent(body.eventId)
+          + '&reporter_telegram_id=eq.' + encodeURIComponent(body.reporterTelegramId)
+          + '&status=in.(new,reviewing)&limit=1'
+      );
+      if (!openReports?.length) { send(res, 409, { error: 'Эта жалоба уже рассмотрена или закрыта.' }); return true; }
       const markerRows = await supabaseRequest('metki_events?select=id,expires_at,status&id=eq.' + encodeURIComponent(body.eventId) + '&limit=1');
       if (!markerRows?.length) { send(res, 404, { error: 'Метка уже удалена или не найдена.' }); return true; }
       if (action === 'hide' || action === 'keep') {
@@ -288,13 +294,15 @@ export async function handleAdminRequest(req, res, dependencies) {
         });
       } else {
         const rows = await supabaseRequest(
-          'metki_event_reports?event_id=eq.' + encodeURIComponent(body.eventId) + '&reporter_telegram_id=eq.' + encodeURIComponent(body.reporterTelegramId),
+          'metki_event_reports?event_id=eq.' + encodeURIComponent(body.eventId) + '&reporter_telegram_id=eq.' + encodeURIComponent(body.reporterTelegramId) + '&status=in.(new,reviewing)',
           { method: 'PATCH', headers: { prefer: 'return=representation' },
             body: JSON.stringify({ status: 'dismissed', admin_note: note || null, reviewed_by: admin.id, reviewed_at: nowIso() }) },
         );
         if (!rows?.length) { send(res, 404, { error: 'Жалоба уже закрыта или не найдена.' }); return true; }
       }
-      await audit(supabaseRequest, admin, 'report.' + action, 'event', body.eventId, { reporterTelegramId: String(body.reporterTelegramId), note });
+      await audit(supabaseRequest, admin, 'report.' + action, 'event', body.eventId, {
+        reporterTelegramId: String(body.reporterTelegramId), reportReason: openReports[0].reason || null, note,
+      });
       send(res, 200, { updated: true, action }); return true;
     }
 
