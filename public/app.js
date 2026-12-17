@@ -278,15 +278,6 @@ function updateMyMarkerCount() {
   $('myMarkersCount').textContent = String(state.events.filter((event) => String(event.author_telegram_id) === String(state.user.id)).length);
 }
 
-function markerElement() {
-  const root = document.createElement('button');
-  root.type = 'button';
-  root.className = 'map-marker';
-  root.setAttribute('aria-label', 'Открыть описание метки');
-  root.innerHTML = '<span class="marker-tile">🚔</span><svg class="marker-stem" viewBox="0 0 12 30" aria-hidden="true"><path d="M6 1v23" stroke="#fff" stroke-width="4" stroke-linecap="round"/><path d="M6 1v23" stroke="#26364a" stroke-width="1.5" stroke-linecap="round"/><circle cx="6" cy="26" r="3.5" fill="#fff"/><circle cx="6" cy="26" r="1.7" fill="#26364a"/></svg>';
-  return root;
-}
-
 function openDetails(event) {
   if (state.placing) cancelMarkerPlacement();
   if (state.route) clearRoute();
@@ -380,7 +371,7 @@ function createEventMarkerImage() {
   return canvas;
 }
 
-function eventMarkerFeatureCollection(events = state.events) {
+function eventMarkerFeatureCollection(events = [...state.markers.values()]) {
   return {
     type: 'FeatureCollection',
     features: events.map((event) => ({
@@ -482,10 +473,17 @@ async function loadEvents() {
       ? activeEvents.filter((event) => !previousIds.has(event.id))
       : [];
     state.eventsLoaded = true;
+    const markerSourceChanged = activeEvents.length !== state.markers.size
+      || activeEvents.some((event) => {
+        const previous = state.markers.get(String(event.id));
+        return !previous
+          || Number(previous.longitude) !== Number(event.longitude)
+          || Number(previous.latitude) !== Number(event.latitude);
+      });
     state.events = activeEvents;
     state.markers.clear();
     for (const event of activeEvents) state.markers.set(String(event.id), event);
-    syncEventMarkerSource();
+    if (markerSourceChanged) syncEventMarkerSource();
     if (newEvents.length) window.dispatchEvent(new CustomEvent('metki:new-markers', { detail: { events: newEvents } }));
     if (state.selectedEvent && !activeIds.has(state.selectedEvent.id)) {
       state.selectedEvent = null;
