@@ -81,6 +81,30 @@ const limited = (key, interval) => {
 const fail = (res, error, fallback = 'Внутренняя ошибка сервера.') =>
   send(res, error.status || 503, { error: error.message || fallback });
 
+const SETTINGS_KEYS = new Set([
+  'theme', 'compact', 'mapType', 'showDirection', 'autoRotate', 'showMarkers',
+  'markerSound', 'notifyMarkers', 'notifyMessages', 'notifyReplies',
+  'notifyRouteEvents', 'notificationDistance'
+]);
+const sanitizeSettings = (value) => {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  const result = {};
+  for (const [key, item] of Object.entries(value)) {
+    if (!SETTINGS_KEYS.has(key)) continue;
+    if (key === 'theme' && ['system', 'light', 'dark'].includes(item)) result[key] = item;
+    else if (key === 'mapType' && ['auto', 'standard', 'navigation', 'dark'].includes(item)) result[key] = item;
+    else if (key === 'notificationDistance' && [1, 3, 5, 10, 20].includes(Number(item))) result[key] = Number(item);
+    else if (typeof item === 'boolean' && key !== 'theme' && key !== 'mapType') result[key] = item;
+  }
+  return result;
+};
+const getMetkiProfile = async (telegramId) => {
+  const rows = await supabaseRequest(
+    'metki_profiles?select=display_name&telegram_id=eq.' + encodeURIComponent(telegramId) + '&limit=1'
+  );
+  return rows?.[0] || {};
+};
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://' + (req.headers.host || 'localhost'));
 
@@ -315,12 +339,99 @@ if (req.method === 'POST' && url.pathname === '/api/route') {
       const user = authenticate(body.initData);
       if (!user) return send(res, 401, { error: 'Откройте приложение через Telegram-бота.' });
       await upsertProfile(user);
-      return send(res, 200, { user: {
-        id: user.id, first_name: user.first_name || 'Пользователь',
-        last_name: user.last_name || '', username: user.username || '',
-        photo_url: user.photo_url || ''
-      }});
+      const [profile, settingsRows, markerRows, messageRows] = await Promise.all([
+        getMetkiProfile(user.id),
+        supabaseRequest('metki_user_settings?select=settings&telegram_id=eq.' + encodeURIComponent(user.id) + '&limit=1'),
+        supabaseRequest('metki_events?select=id&author_telegram_id=eq.' + encodeURIComponent(user.id) + '&limit=1000'),
+        supabaseRequest('metki_chat_messages?select=id&author_telegram_id=eq.' + encodeURIComponent(user.id) + '&deleted_at=is.null&limit=1000')
+      ]);
+      return send(res, 200, {
+        user: {
+          id: user.id, first_name: user.first_name || 'Пользователь',
+          last_name: user.last_name || '', username: user.username || '',
+          photo_url: user.photo_url || '', display_name: profile.display_name || ''
+        },
+        settings: sanitizeSettings(settingsRows?.[0]?.settings || {}),
+        stats: { markers: markerRows?.length || 0, messages: messageRows?.length || 0 }
+      });
     } catch (error) { return fail(res, error, 'Не удалось подтвердить Telegram.'); }
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/profile/settings') {
+    try {
+      const body = await readJson(req, 12000);
+      const user = authenticate(body.initData);
+      if (!user) return send(res, 401, { error: 'Подтвердите аккаунт через Telegram.' });
+      await upsertProfile(user);
+      if (body.action === 'save') {
+        const settings = sanitizeSettings(body.settings);
+        await supabaseRequest('metki_user_settings?on_conflict=telegram_id', {
+          method: 'POST',
+          headers: { prefer: 'resolution=merge-duplicates,return=minimal' },
+          body: JSON.stringify({ telegram_id: user.id, settings, updated_at: new Date().toISOString() })
+        });
+        return send(res, 200, { saved: true, settings });
+      }
+      const rows = await supabaseRequest(
+        'metki_user_settings?select=settings&telegram_id=eq.' + encodeURIComponent(user.id) + '&limit=1'
+      );
+      return send(res, 200, { settings: sanitizeSettings(rows?.[0]?.settings || {}) });
+    } catch (error) { return fail(res, error, 'Не удалось сохранить настройки.'); }
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/profile/display-name') {
+    try {
+      const body = await readJson(req, 8000);
+      const user = authenticate(body.initData);
+      if (!user) return send(res, 401, { error: 'Подтвердите аккаунт через Telegram.' });
+      const displayName = typeof body.displayName === 'string' ? body.displayName.trim() : '';
+      if (displayName.length < 1 || displayName.length > 40) {
+        return send(res, 400, { error: 'Имя должно содержать от 1 до 40 символов.' });
+      }
+      await upsertProfile(user);
+      const rows = await supabaseRequest(
+        'metki_profiles?telegram_id=eq.' + encodeURIComponent(user.id),
+        { method: 'PATCH', headers: { prefer: 'return=representation' }, body: JSON.stringify({ display_name: displayName, updated_at: new Date().toISOString() }) }
+      );
+      if (!rows?.length) return send(res, 404, { error: 'Профиль не найден.' });
+      return send(res, 200, { displayName: rows[0].display_name });
+    } catch (error) { return fail(res, error, 'Не удалось изменить имя.'); }
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/profile/delete') {
+    try {
+      const body = await readJson(req, 8000);
+      const user = authenticate(body.initData);
+      if (!user) return send(res, 401, { error: 'Подтвердите аккаунт через Telegram.' });
+      if (body.confirmation !== 'DELETE') return send(res, 400, { error: 'Подтверждение удаления не пройдено.' });
+      const rows = await supabaseRequest(
+        'metki_profiles?telegram_id=eq.' + encodeURIComponent(user.id),
+        { method: 'DELETE', headers: { prefer: 'return=representation' } }
+      );
+      if (!rows?.length) return send(res, 404, { error: 'Профиль уже удалён.' });
+      return send(res, 200, { deleted: true });
+    } catch (error) { return fail(res, error, 'Не удалось удалить аккаунт.'); }
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/feedback') {
+    try {
+      const body = await readJson(req, 10000);
+      const user = authenticate(body.initData);
+      if (!user) return send(res, 401, { error: 'Отправка доступна только из Telegram.' });
+      const kind = body.kind === 'suggestion' ? 'suggestion' : 'bug';
+      const message = typeof body.message === 'string' ? body.message.trim() : '';
+      if (message.length < 5 || message.length > 2000) {
+        return send(res, 400, { error: 'Сообщение должно содержать от 5 до 2000 символов.' });
+      }
+      if (!limited('feedback:' + user.id, 30000)) return send(res, 429, { error: 'Подождите перед следующим сообщением.' });
+      await upsertProfile(user);
+      await supabaseRequest('metki_feedback', {
+        method: 'POST',
+        headers: { prefer: 'return=minimal' },
+        body: JSON.stringify({ author_telegram_id: user.id, kind, message })
+      });
+      return send(res, 201, { sent: true });
+    } catch (error) { return fail(res, error, 'Не удалось отправить сообщение.'); }
   }
 
   if (req.method === 'POST' && url.pathname === '/api/events') {
@@ -398,12 +509,13 @@ if (req.method === 'POST' && url.pathname === '/api/route') {
       if (!message || message.length > 1000) return send(res, 400, { error: 'Сообщение должно содержать от 1 до 1000 символов.' });
       if (!limited('chat:' + user.id, 2500)) return send(res, 429, { error: 'Не отправляйте сообщения так часто.' });
       await upsertProfile(user);
+      const profile = await getMetkiProfile(user.id);
       const rows = await supabaseRequest('metki_chat_messages', {
         method: 'POST',
         headers: { prefer: 'return=representation' },
         body: JSON.stringify({
           author_telegram_id: user.id,
-          author_name: [user.first_name, user.last_name].filter(Boolean).join(' ').slice(0, 80) || 'Пользователь',
+          author_name: (profile.display_name || [user.first_name, user.last_name].filter(Boolean).join(' ') || 'Пользователь').slice(0, 80),
           author_username: user.username || null,
           author_photo_url: user.photo_url || null,
           message
