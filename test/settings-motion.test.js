@@ -10,7 +10,8 @@ const [html, css, settingsJs] = await Promise.all([
   read('public/settings.js')
 ]);
 
-test('the live HTML loads one canonical settings stylesheet and module', () => {
+test('the live HTML and settings entry point load the canonical assets', () => {
+  assert.match(settingsJs, /from ['"]\.\/settings-motion\.js['"]/);
   assert.match(html, /href=["']\/styles\.css(?:\?[^"']*)?["']/);
   assert.match(html, /src=["']\/settings\.js(?:\?[^"']*)?["'][^>]*type=["']module["']/);
   assert.equal((html.match(/id=["']settingsScreen["']/g) || []).length, 1);
