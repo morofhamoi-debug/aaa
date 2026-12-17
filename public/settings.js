@@ -104,23 +104,51 @@ function clearSettingsClose() {
   }
 }
 
+let settingsRevealTimer = null;
+
+function clearSettingsReveal() {
+  if (settingsRevealTimer) {
+    clearTimeout(settingsRevealTimer);
+    settingsRevealTimer = null;
+  }
+  $('settingsScreen').classList.remove('is-revealing');
+  $('openSettingsBtn')?.classList.remove('is-opening');
+}
+
 function openSettings() {
   const screen = $('settingsScreen');
+  const trigger = $('openSettingsBtn');
   clearSettingsClose();
+  clearSettingsReveal();
   screen.hidden = false;
   screen.classList.remove('is-leaving');
-  screen.classList.add('is-entering');
   hydrateControls();
   updatePermissionLabel();
   screen.scrollTo({ top: 0, behavior: 'auto' });
+
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    screen.classList.remove('is-entering');
+    return;
+  }
+
+  screen.classList.add('is-entering', 'is-revealing');
+  trigger?.classList.add('is-opening');
   requestAnimationFrame(() => requestAnimationFrame(() => {
     screen.classList.remove('is-entering');
   }));
+
+  // Keep the reveal state for the full duration of every staggered group animation.
+  settingsRevealTimer = window.setTimeout(() => {
+    screen.classList.remove('is-revealing');
+    trigger?.classList.remove('is-opening');
+    settingsRevealTimer = null;
+  }, 920);
 }
 
 function closeSettings() {
   const screen = $('settingsScreen');
   if (screen.hidden || screen.classList.contains('is-leaving')) return;
+  clearSettingsReveal();
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
     screen.hidden = true;
     screen.classList.remove('is-entering', 'is-leaving');
