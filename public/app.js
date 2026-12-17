@@ -66,7 +66,10 @@ function currentThemeIsDark() {
   return theme === 'dark' || (theme === 'system' && colorScheme.matches);
 }
 const mapStyleForScheme = (dark) => {
-  const type = readAppSettings().mapType || 'navigation';
+  const settings = readAppSettings();
+  const type = settings.mapType === 'auto' && settings.mapTypeExplicit !== true
+    ? 'navigation'
+    : (settings.mapType || 'navigation');
   if (type === 'standard') return 'https://tiles.openfreemap.org/styles/positron';
   if (type === 'navigation') return 'https://tiles.openfreemap.org/styles/liberty';
   if (type === 'dark') return 'https://tiles.openfreemap.org/styles/dark';
@@ -970,6 +973,15 @@ try {
     cooperativeGestures: false,
     attributionControl: false
   });
+  let initialMapLoaded = false;
+  const initialStyleFallbackTimer = setTimeout(() => {
+    if (initialMapLoaded || activeMapStyleUrl !== 'https://tiles.openfreemap.org/styles/liberty') return;
+    activeMapStyleUrl = currentThemeIsDark()
+      ? 'https://tiles.openfreemap.org/styles/dark'
+      : 'https://tiles.openfreemap.org/styles/bright';
+    showStatus('Навигационная карта не загрузилась. Загружаем резервный стиль…');
+    state.map.setStyle(activeMapStyleUrl);
+  }, 12000);
   state.map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
   // Keep map data credits visible as text, without the floating information button.
   state.map.addControl(new maplibregl.AttributionControl({ compact: false }), 'bottom-left');
@@ -1004,6 +1016,8 @@ try {
     showMapPointMenu(event.lngLat);
   });
   state.map.on('load', () => {
+    initialMapLoaded = true;
+    clearTimeout(initialStyleFallbackTimer);
     if (hasRememberedCompassPermission()
       || typeof tg?.DeviceOrientation?.start === 'function'
       || typeof window.DeviceOrientationEvent?.requestPermission !== 'function') {
