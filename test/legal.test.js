@@ -47,7 +47,7 @@ test('unpublished document revisions cannot be accepted', async () => {
       action: 'accepted'
     },
     supabase: async (path) => {
-      assert.match(path, /^metki_legal_documents\\?/);
+      assert.match(path, /^metki_legal_documents\?/);
       return [{
         document_type: 'personal_data_consent',
         version: '1.0',
