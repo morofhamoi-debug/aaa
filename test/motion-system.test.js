@@ -15,6 +15,8 @@ test('shared motion tokens and composited transitions are present', () => {
     assert.ok(css.includes(token), 'missing motion token ' + token);
   }
   assert.match(css, /@keyframes metkiViewEnter/);
+  assert.match(css, /\.view\.active:not\(#mapView\)/);
+  assert.doesNotMatch(css, /\.view\.active\s*\{\s*animation:\s*metkiViewEnter/);
   assert.match(css, /@keyframes metkiPanelEnter/);
   assert.match(css, /@keyframes metkiMessageEnter/);
   assert.match(css, /@keyframes metkiDialogExit/);
