@@ -84,10 +84,30 @@ function hydrateControls() {
   $('settingsTelegramUsername').textContent = currentUser?.username ? '@' + currentUser.username : 'Без username';
 }
 
+const dialogMotionTimers = new WeakMap();
+function closeAnimatedDialog(dialog) {
+  if (!dialog?.open) return;
+  const previous = dialogMotionTimers.get(dialog);
+  if (previous) clearTimeout(previous);
+  dialogMotionTimers.delete(dialog);
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    dialog.classList.remove('is-closing');
+    dialog.close();
+    return;
+  }
+  dialog.classList.add('is-closing');
+  const timer = setTimeout(() => {
+    if (dialog.open && dialog.classList.contains('is-closing')) dialog.close();
+    dialog.classList.remove('is-closing');
+    dialogMotionTimers.delete(dialog);
+  }, 190);
+  dialogMotionTimers.set(dialog, timer);
+}
 function showInfo(title, message) {
   $('settingsDialogTitle').textContent = title;
   $('settingsDialogText').textContent = message;
-  $('settingsInfoDialog').showModal();
+  const dialog = $('settingsInfoDialog');
+  if (!dialog.open) dialog.showModal();
 }
 
 const settingsMotion = createSettingsMotionController({
@@ -125,7 +145,17 @@ window.MetkiMotionDiagnostics = () => {
 
 $('openSettingsBtn')?.addEventListener('click', openSettings);
 $('settingsBackBtn')?.addEventListener('click', closeSettings);
-$('closeSettingsDialog')?.addEventListener('click', () => $('settingsInfoDialog').close());
+$('closeSettingsDialog')?.addEventListener('click', () => closeAnimatedDialog($('settingsInfoDialog')));
+for (const dialog of [$('settingsInfoDialog'), $('deleteAccountDialog')]) {
+  dialog?.addEventListener('cancel', (event) => {
+    event.preventDefault();
+    closeAnimatedDialog(dialog);
+  });
+}
+$('deleteAccountForm')?.addEventListener('submit', (event) => {
+  event.preventDefault();
+  closeAnimatedDialog($('deleteAccountDialog'));
+});
 
 $('settingTheme').addEventListener('change', (event) => updateSetting('theme', event.target.value));
 $('settingCompact').addEventListener('change', (event) => updateSetting('compact', event.target.checked));
@@ -328,7 +358,7 @@ $('confirmDeleteAccountBtn').addEventListener('click', async () => {
     });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(data.error || 'Не удалось удалить аккаунт.');
-    $('deleteAccountDialog').close();
+    closeAnimatedDialog($('deleteAccountDialog'));
     try { localStorage.removeItem(SETTINGS_KEY); } catch {}
     showInfo('Аккаунт удалён', 'Ваш профиль, опубликованные метки и сообщения удалены. Перезапустите приложение, чтобы продолжить как новый пользователь.');
     $('settingsScreen').hidden = true;
