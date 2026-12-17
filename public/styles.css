@@ -798,14 +798,14 @@ textarea::placeholder{color:var(--muted)}
   transform:translate3d(0,0,0);
   backface-visibility:hidden;
 }
-.settings-screen.is-entering .settings-group{
+.settings-screen.is-revealing .settings-group{
   animation:settingsGroupReveal 620ms cubic-bezier(.22,1,.36,1) both;
 }
-.settings-screen.is-entering .settings-group:nth-of-type(2){animation-delay:25ms}
-.settings-screen.is-entering .settings-group:nth-of-type(3){animation-delay:55ms}
-.settings-screen.is-entering .settings-group:nth-of-type(4){animation-delay:85ms}
-.settings-screen.is-entering .settings-group:nth-of-type(5){animation-delay:115ms}
-.settings-screen.is-entering .settings-group:nth-of-type(6){animation-delay:145ms}
+.settings-screen.is-revealing .settings-group:nth-of-type(2){animation-delay:25ms}
+.settings-screen.is-revealing .settings-group:nth-of-type(3){animation-delay:55ms}
+.settings-screen.is-revealing .settings-group:nth-of-type(4){animation-delay:85ms}
+.settings-screen.is-revealing .settings-group:nth-of-type(5){animation-delay:115ms}
+.settings-screen.is-revealing .settings-group:nth-of-type(6){animation-delay:145ms}
 @keyframes settingsGroupReveal{
   from{opacity:0;transform:translate3d(0,12px,0)}
   to{opacity:1;transform:translate3d(0,0,0)}
@@ -847,4 +847,25 @@ textarea::placeholder{color:var(--muted)}
     opacity:1;
     transform:none;
   }
+}
+
+
+/* Touch-first settings motion: visible tap feedback, not hover-dependent. */
+.profile-settings-entry.is-opening .settings-entry-icon svg{
+  animation:settingsGearTurn 720ms cubic-bezier(.22,1,.36,1) both;
+}
+@keyframes settingsGearTurn{
+  from{transform:rotate(0deg) scale(.92)}
+  68%{transform:rotate(205deg) scale(1.04)}
+  to{transform:rotate(180deg) scale(1)}
+}
+@media(hover:none){
+  .profile-settings-entry:hover::after{transform:translate3d(-120%,0,0)}
+  .profile-settings-entry:hover{border-color:var(--line);box-shadow:none}
+  .profile-settings-entry:hover .settings-entry-icon svg{transform:none}
+  .profile-settings-entry:hover .settings-entry-chevron{transform:none;color:var(--muted)}
+}
+@media(prefers-reduced-motion:reduce){
+  .profile-settings-entry.is-opening .settings-entry-icon svg{animation:none!important}
+  .settings-screen.is-revealing .settings-group{animation:none!important}
 }
