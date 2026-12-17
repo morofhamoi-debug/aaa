@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { validateTelegramInitData } from './telegram-auth.js';
-import { handleAdminRequest, isAdminTelegramId, getMetkiSystemSettings, getMetkiUserRestriction } from './admin.js';
+import { handleAdminRequest, isAdminTelegramId, isOwnerTelegramId, getMetkiSystemSettings, getMetkiUserRestriction } from './admin.js';
 
 const root = resolve(fileURLToPath(new URL('../public/', import.meta.url)));
 const port = Number(process.env.PORT || 3000);
@@ -357,8 +357,10 @@ if (req.method === 'POST' && url.pathname === '/api/route') {
         supabaseRequest('metki_chat_messages?select=id&author_telegram_id=eq.' + encodeURIComponent(user.id) + '&deleted_at=is.null&limit=1000'),
         getMetkiSystemSettings(supabaseRequest)
       ]);
+      const restriction = await getMetkiUserRestriction(user.id, supabaseRequest);
+      if (restriction) return send(res, 403, { error: restriction.message, code: restriction.code });
       return send(res, 200, {
-        isAdmin: isAdminTelegramId(user.id),
+        isAdmin: isOwnerTelegramId(user.id) || isAdminTelegramId(user.id) || profile.is_admin === true,
         systemSettings,
         user: {
           id: user.id, first_name: user.first_name || 'Пользователь',
