@@ -1,6 +1,6 @@
 import { attachAdaptiveMapPerformance } from './map-performance.js';
 import { getCompassHeadingFromOrientation } from './compass.js';
-import { createEventMarkerFeatureCollection, normalizeEventMarkers, getEventMarkerBounds } from './event-markers.js';
+import { createEventMarkerFeatureCollection, normalizeEventMarkers, getInitialMapViewport } from './event-markers.js';
 
 const tg = window.Telegram?.WebApp;
 tg?.ready();
@@ -546,31 +546,32 @@ function ensureEventMarkerLayers() {
   }
 }
 
-function frameInitialMarkers(events) {
+function applyInitialMapViewport() {
   const map = state.map;
-  if (!map || !map.isStyleLoaded() || !events.length || state.hasFramedInitialMarkers
-    || state.mapUserInteracted || hasRememberedLocationPermission()) return;
+  if (!map || !map.isStyleLoaded() || !state.eventsLoaded
+    || state.hasFramedInitialMarkers || state.mapUserInteracted || state.route) return false;
 
-  const bounds = getEventMarkerBounds(events);
-  if (!bounds) return;
+  const locationPoint = state.locationMarker?.getLngLat?.() || null;
+  const viewport = getInitialMapViewport([...state.markers.values()], locationPoint, state.mapUserInteracted);
+  if (!viewport) return false;
+
   state.hasFramedInitialMarkers = true;
-
-  if (events.length === 1) {
-    map.easeTo({
-      center: [events[0].longitude, events[0].latitude],
-      zoom: 10,
-      duration: 650,
+  if (viewport.bounds) {
+    map.fitBounds(viewport.bounds, {
+      padding: { top: 100, right: 64, bottom: 140, left: 64 },
+      maxZoom: viewport.maxZoom,
+      duration: 700,
       essential: true
     });
-    return;
+  } else {
+    map.easeTo({
+      center: viewport.center,
+      zoom: viewport.zoom,
+      duration: 700,
+      essential: true
+    });
   }
-
-  map.fitBounds(bounds, {
-    padding: { top: 90, right: 48, bottom: 120, left: 48 },
-    maxZoom: 9,
-    duration: 650,
-    essential: true
-  });
+  return true;
 }
 
 function addMapMarker(event) {
@@ -619,7 +620,7 @@ async function loadEvents() {
     // collection even when its count did not change.
     ensureEventMarkerLayers();
     syncEventMarkerSource();
-    frameInitialMarkers(activeEvents);
+    applyInitialMapViewport();
 
     if (newEvents.length) {
       window.dispatchEvent(new CustomEvent('metki:new-markers', { detail: { events: newEvents } }));
@@ -1181,17 +1182,28 @@ function updateCurrentLocation(position, shouldCenter = false) {
     if (!state.compassListening) applyLocationArrowHeading(state.gpsHeading);
   }
   $('locateBtn').classList.add('location-active');
-  if (shouldCenter || !state.hasInitialFix) {
+  if (shouldCenter) {
+    // Explicit user location requests may move the camera. Silent startup
+    // location updates must not hide active event markers.
     state.map.flyTo({ center: [longitude, latitude], zoom: 17.2, duration: 1100, essential: true });
     state.hasInitialFix = true;
+    state.hasFramedInitialMarkers = true;
+  } else if (state.eventsLoaded) {
+    applyInitialMapViewport();
   }
 }
 
 function focusMapOnUserIfEnabled() {
   if (!state.map || state.route || !hasRememberedLocationPermission()) return;
+
+  // If live markers exist, keep them in view. The location button remains the
+  // explicit control for centering the camera on the device.
+  if (state.markers.size) return;
+
   if (state.locationMarker) {
     const coordinates = state.locationMarker.getLngLat();
-    state.map.flyTo({ center: [coordinates.lng, coordinates.lat], zoom: 17.2, duration: 850, essential: true });
+    state.map.flyTo({ center: [coordinates.lng, coordinates.lat], zoom: 14.5, duration: 850, essential: true });
+    state.hasFramedInitialMarkers = true;
   } else if (!state.locationStarted) {
     startLocation({ silent: true });
   }
@@ -1215,7 +1227,7 @@ function startLocation({ silent = false } = {}) {
   state.locationWatchId = navigator.geolocation.watchPosition(
     (position) => {
       const first = !state.hasInitialFix;
-      updateCurrentLocation(position, first);
+      updateCurrentLocation(position, first && !silent);
       $('locateBtn').classList.remove('location-loading');
       if (!silent) showStatus('Ваше местоположение определено');
     },
@@ -1262,7 +1274,7 @@ try {
   attachAdaptiveMapPerformance(state.map);
   state.map.on('style.load', () => {
     ensureEventMarkerLayers();
-    if (state.eventsLoaded) frameInitialMarkers([...state.markers.values()]);
+    if (state.eventsLoaded) applyInitialMapViewport();
   });
   let initialMapLoaded = false;
   const initialStyleFallbackTimer = setTimeout(() => {
@@ -1310,7 +1322,7 @@ try {
   state.map.on('load', () => {
     initialMapLoaded = true;
     ensureEventMarkerLayers();
-    if (state.eventsLoaded) frameInitialMarkers([...state.markers.values()]);
+    if (state.eventsLoaded) applyInitialMapViewport();
     clearTimeout(initialStyleFallbackTimer);
     if (hasRememberedCompassPermission()
       || typeof tg?.DeviceOrientation?.start === 'function'
