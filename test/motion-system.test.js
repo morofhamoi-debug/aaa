@@ -41,5 +41,5 @@ test('sheet visibility has a reduced-motion-safe close fallback', () => {
   assert.match(app, /setAnimatedVisibility\('routeSearchResults', false\)/);
   assert.match(app, /panelMotionTimers/);
   assert.match(app, /element\.classList\.contains\('is-closing'\)/);
-  assert.match(html, /styles\.css\?v=20261217-motion-4/);
+  assert.match(html, /styles\.css\?v=20261217-motion-5/);
 });
