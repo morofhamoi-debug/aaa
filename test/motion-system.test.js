@@ -18,7 +18,7 @@ test('shared motion tokens and composited transitions are present', () => {
   assert.match(css, /@keyframes metkiPanelEnter/);
   assert.match(css, /@keyframes metkiMessageEnter/);
   assert.match(css, /@keyframes metkiDialogExit/);
-  assert.match(settings, /function closeAnimatedDialog\\(dialog\\)/);
+  assert.match(settings, /function closeAnimatedDialog\(dialog\)/);
   assert.match(css, /prefers-reduced-motion:\s*reduce/);
 });
 
