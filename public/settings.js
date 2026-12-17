@@ -4,7 +4,8 @@ const SETTINGS_KEY = 'metki-settings-v1';
 const DEFAULTS = Object.freeze({
   theme: 'system',
   compact: false,
-  mapType: 'auto',
+  mapType: 'navigation',
+  mapTypeExplicit: false,
   showDirection: true,
   autoRotate: false,
   showMarkers: true,
@@ -18,9 +19,11 @@ const cloneDefaults = () => ({ ...DEFAULTS });
 function readLocalSettings() {
   try {
     const value = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}');
-    return value && typeof value === 'object' && !Array.isArray(value)
-      ? { ...cloneDefaults(), ...value }
-      : cloneDefaults();
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return cloneDefaults();
+    const merged = { ...cloneDefaults(), ...value };
+    // Legacy 'auto' was the previous implicit default; migrate it once to navigation.
+    if (value.mapType === 'auto' && value.mapTypeExplicit !== true) merged.mapType = 'navigation';
+    return merged;
   } catch { return cloneDefaults(); }
 }
 let settings = readLocalSettings();
@@ -64,6 +67,7 @@ function saveSettingsToServer() {
 
 function updateSetting(key, value) {
   settings = { ...settings, [key]: value };
+  if (key === 'mapType') settings.mapTypeExplicit = true;
   applySettings();
   saveSettingsToServer();
 }
@@ -436,7 +440,10 @@ window.addEventListener('metki:session-ready', (event) => {
   const data = event.detail || {};
   currentUser = data.user || null;
   if (data.settings && Object.keys(data.settings).length) {
-    settings = { ...settings, ...data.settings };
+    const remoteSettings = { ...data.settings };
+    // Migrate old server-side defaults without overwriting an explicitly chosen map style.
+    if (remoteSettings.mapType === 'auto' && remoteSettings.mapTypeExplicit !== true) remoteSettings.mapType = 'navigation';
+    settings = { ...settings, ...remoteSettings };
     applySettings();
   } else {
     applySettings();
