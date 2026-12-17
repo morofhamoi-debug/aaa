@@ -56,7 +56,7 @@ function createFrameHarness(refreshInterval = 1000 / 120) {
     now = timestamp;
   }
 
-  return { windowRef, documentRef, performanceRef, flushRefreshProbe, renderAt };
+  return { windowRef, documentRef, performanceRef, flushRefreshProbe, renderAt, pendingFrames: () => queue.length };
 }
 
 test('adaptive map quality lowers pixel ratio only after sustained missed frames', () => {
@@ -81,6 +81,7 @@ test('adaptive map quality does not lower resolution when render cadence matches
   const map = new FakeMap();
   const harness = createFrameHarness(1000 / 60);
   attachAdaptiveMapPerformance(map, harness);
+  map.emit('idle');
   harness.flushRefreshProbe();
 
   map.emit('movestart');
@@ -130,7 +131,7 @@ test('refresh cadence is sampled only after MapLibre reaches idle', () => {
   const map = new FakeMap();
   const harness = createFrameHarness(1000 / 120);
   attachAdaptiveMapPerformance(map, harness);
-  assert.equal(harness.flushRefreshProbe, undefined); // probe has not been scheduled yet
+  assert.equal(harness.pendingFrames(), 0, 'idle-only probe must not run during startup');
   map.emit('idle');
   harness.flushRefreshProbe();
 });
