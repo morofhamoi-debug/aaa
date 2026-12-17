@@ -109,9 +109,14 @@ const getMetkiProfile = async (telegramId) => {
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://' + (req.headers.host || 'localhost'));
 
-  if (url.pathname.startsWith('/api/legal/') || url.pathname.startsWith('/api/privacy/requests')) {
+  if (url.pathname === '/api/legal/documents'
+    || url.pathname === '/api/legal/consents'
+    || url.pathname === '/api/privacy/requests') {
     await handleLegalRequest({ req, res, url, authenticate, readJson, supabaseRequest, send, fail });
     return;
+  }
+  if (url.pathname.startsWith('/api/legal/') || url.pathname.startsWith('/api/privacy/')) {
+    return send(res, 404, { error: 'Юридический API-маршрут не найден.' });
   }
 
   if (req.method === 'GET' && url.pathname === '/api/health') {
