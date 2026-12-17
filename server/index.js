@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { validateTelegramInitData } from './telegram-auth.js';
+import { handleAdminRequest, isAdminTelegramId, getMetkiSystemSettings, getMetkiUserRestriction } from './admin.js';
 
 const root = resolve(fileURLToPath(new URL('../public/', import.meta.url)));
 const port = Number(process.env.PORT || 3000);
@@ -108,6 +109,8 @@ const getMetkiProfile = async (telegramId) => {
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://' + (req.headers.host || 'localhost'));
 
+  if (await handleAdminRequest(req, res, { url, authenticate, readJson, send, supabaseRequest, fail })) return;
+
   if (req.method === 'GET' && url.pathname === '/api/health') {
     return send(res, 200, {
       ok: true, app: 'metki', version: '0.1.0',
@@ -148,11 +151,17 @@ const server = http.createServer(async (req, res) => {
       const user = authenticate(body.initData);
       if (!user) return send(res, 401, { error: 'Подтвердите вход через Telegram.' });
       if (!isUuid(body.eventId)) return send(res, 400, { error: 'Некорректная метка.' });
+      const reason = typeof body.reason === 'string' ? body.reason.trim().slice(0, 300) : '';
+      if (reason.length < 3) return send(res, 400, { error: 'Укажите причину жалобы длиной не менее 3 символов.' });
       if (!limited('report:' + user.id, 1000)) return send(res, 429, { error: 'Подождите секунду перед следующей жалобой.' });
+      const restriction = await getMetkiUserRestriction(user.id, supabaseRequest);
+      if (restriction) return send(res, 403, { error: restriction.message, code: restriction.code });
+      const systemSettings = await getMetkiSystemSettings(supabaseRequest);
+      if (systemSettings.maintenanceMode) return send(res, 503, { error: 'Приложение временно находится на обслуживании.' });
       await upsertProfile(user);
       const rows = await supabaseRequest('rpc/record_metki_event_report', {
         method: 'POST',
-        body: JSON.stringify({ p_event_id: body.eventId, p_reporter_telegram_id: user.id })
+        body: JSON.stringify({ p_event_id: body.eventId, p_reporter_telegram_id: user.id, p_reason: reason })
       });
       const result = rows?.[0];
       if (!result || !result.report_count) return send(res, 404, { error: 'Метка уже удалена или больше неактивна.' });
@@ -339,13 +348,16 @@ if (req.method === 'POST' && url.pathname === '/api/route') {
       const user = authenticate(body.initData);
       if (!user) return send(res, 401, { error: 'Откройте приложение через Telegram-бота.' });
       await upsertProfile(user);
-      const [profile, settingsRows, markerRows, messageRows] = await Promise.all([
+      const [profile, settingsRows, markerRows, messageRows, systemSettings] = await Promise.all([
         getMetkiProfile(user.id),
         supabaseRequest('metki_user_settings?select=settings&telegram_id=eq.' + encodeURIComponent(user.id) + '&limit=1'),
         supabaseRequest('metki_events?select=id&author_telegram_id=eq.' + encodeURIComponent(user.id) + '&limit=1000'),
-        supabaseRequest('metki_chat_messages?select=id&author_telegram_id=eq.' + encodeURIComponent(user.id) + '&deleted_at=is.null&limit=1000')
+        supabaseRequest('metki_chat_messages?select=id&author_telegram_id=eq.' + encodeURIComponent(user.id) + '&deleted_at=is.null&limit=1000'),
+        getMetkiSystemSettings(supabaseRequest)
       ]);
       return send(res, 200, {
+        isAdmin: isAdminTelegramId(user.id),
+        systemSettings,
         user: {
           id: user.id, first_name: user.first_name || 'Пользователь',
           last_name: user.last_name || '', username: user.username || '',
@@ -418,6 +430,10 @@ if (req.method === 'POST' && url.pathname === '/api/route') {
       const body = await readJson(req, 10000);
       const user = authenticate(body.initData);
       if (!user) return send(res, 401, { error: 'Отправка доступна только из Telegram.' });
+      const systemSettings = await getMetkiSystemSettings(supabaseRequest);
+      if (systemSettings.maintenanceMode || !systemSettings.feedbackEnabled) return send(res, 503, { error: 'Отправка обращений временно отключена.' });
+      const restriction = await getMetkiUserRestriction(user.id, supabaseRequest);
+      if (restriction) return send(res, 403, { error: restriction.message, code: restriction.code });
       const kind = body.kind === 'suggestion' ? 'suggestion' : 'bug';
       const message = typeof body.message === 'string' ? body.message.trim() : '';
       if (message.length < 5 || message.length > 2000) {
@@ -439,6 +455,10 @@ if (req.method === 'POST' && url.pathname === '/api/route') {
       const body = await readJson(req);
       const user = authenticate(body.initData);
       if (!user) return send(res, 401, { error: 'Подтвердите вход через Telegram.' });
+      const systemSettings = await getMetkiSystemSettings(supabaseRequest);
+      if (systemSettings.maintenanceMode || !systemSettings.publishingEnabled) return send(res, 503, { error: 'Публикация новых меток временно отключена.' });
+      const restriction = await getMetkiUserRestriction(user.id, supabaseRequest);
+      if (restriction) return send(res, 403, { error: restriction.message, code: restriction.code });
       const description = typeof body.description === 'string' ? body.description.trim() : '';
       const latitude = Number(body.latitude);
       const longitude = Number(body.longitude);
@@ -465,6 +485,8 @@ if (req.method === 'POST' && url.pathname === '/api/route') {
       const body = await readJson(req, 8000);
       const user = authenticate(body.initData);
       if (!user) return send(res, 401, { error: 'Сессия Telegram недействительна. Перезапустите Mini App из Telegram.' });
+      const systemSettings = await getMetkiSystemSettings(supabaseRequest);
+      if (systemSettings.maintenanceMode || !systemSettings.chatEnabled) return send(res, 503, { error: 'Общий чат временно отключён.' });
       const rows = await supabaseRequest('metki_chat_messages?select=id,author_telegram_id,author_name,author_username,author_photo_url,message,created_at&deleted_at=is.null&order=created_at.desc&limit=80');
       return send(res, 200, { messages: (rows || []).reverse() });
     } catch (error) { return fail(res, error, 'Не удалось загрузить сообщения.'); }
@@ -495,6 +517,8 @@ if (req.method === 'POST' && url.pathname === '/api/route') {
     try {
       const user = authenticate(req.headers['x-telegram-init-data']);
       if (!user) return send(res, 401, { error: 'Откройте чат через Telegram.' });
+      const systemSettings = await getMetkiSystemSettings(supabaseRequest);
+      if (systemSettings.maintenanceMode || !systemSettings.chatEnabled) return send(res, 503, { error: 'Общий чат временно отключён.' });
       const rows = await supabaseRequest('metki_chat_messages?select=id,author_telegram_id,author_name,author_username,author_photo_url,message,created_at&deleted_at=is.null&order=created_at.desc&limit=80');
       return send(res, 200, { messages: (rows || []).reverse() });
     } catch (error) { return fail(res, error, 'Не удалось загрузить сообщения.'); }
@@ -505,6 +529,10 @@ if (req.method === 'POST' && url.pathname === '/api/route') {
       const body = await readJson(req, 8000);
       const user = authenticate(body.initData);
       if (!user) return send(res, 401, { error: 'Откройте чат через Telegram.' });
+      const systemSettings = await getMetkiSystemSettings(supabaseRequest);
+      if (systemSettings.maintenanceMode || !systemSettings.chatEnabled) return send(res, 503, { error: 'Общий чат временно отключён.' });
+      const restriction = await getMetkiUserRestriction(user.id, supabaseRequest);
+      if (restriction) return send(res, 403, { error: restriction.message, code: restriction.code });
       const message = typeof body.message === 'string' ? body.message.trim() : '';
       if (!message || message.length > 1000) return send(res, 400, { error: 'Сообщение должно содержать от 1 до 1000 символов.' });
       if (!limited('chat:' + user.id, 2500)) return send(res, 429, { error: 'Не отправляйте сообщения так часто.' });

@@ -65,3 +65,14 @@ npm start
 - Геопозиция не сохраняется в профиле и не публикуется. При расчёте маршрута координаты временно передаются серверу.
 - Личные сообщения, статусы онлайн и управление Telegram-сессиями не реализованы в текущей архитектуре; экран настроек честно сообщает об этих ограничениях.
 - Пользователь может изменить отображаемое имя, отправить обратную связь и удалить собственный профиль вместе со своими метками и сообщениями.
+
+
+## METKI ADMIN
+
+The administrative interface is served at `/admin.html` and is reachable from the Profile tab only for an allowlisted Telegram account. Every `/api/admin/*` request independently validates the signed Telegram Mini App `initData` and compares its verified Telegram ID to the server-only `ADMIN_TELEGRAM_IDS` variable. The allowlist is never sent to the browser. An empty or invalid allowlist denies access.
+
+Add `ADMIN_TELEGRAM_IDS` in the Render service Environment tab as comma-separated numeric Telegram IDs, for example `123456789,987654321`. Use the real IDs of the people who should administer the project; do not put placeholders in production. Preserve the existing environment variables and redeploy after saving the value.
+
+The panel includes live overview counts, feedback triage, report moderation, marker hide/restore, user profiles and guarded warning/suspension/ban/restore actions, soft deletion of chat messages, global application controls, and a read-only administrator audit log. Schema changes are applied by the `metki_admin_panel` and `metki_report_reasons` Supabase migrations. New admin-only tables have RLS enabled and no direct grants to `anon` or `authenticated`; the server accesses them with its server-only Supabase key.
+
+The app's admin system controls are server-enforced: maintenance mode, new marker publishing, chat, and feedback cannot be bypassed by hiding or changing frontend controls. Administrator moderation actions are written to `metki_admin_audit`; user sanctions are additionally recorded in `metki_user_moderation`.
