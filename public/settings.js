@@ -90,7 +90,9 @@ function showInfo(title, message) {
 }
 
 let settingsCloseTimer = null;
+let settingsRevealTimer = null;
 let settingsCloseHandler = null;
+let settingsGroupsRemaining = 0;
 
 function clearSettingsClose() {
   const screen = $('settingsScreen');
@@ -99,12 +101,10 @@ function clearSettingsClose() {
     settingsCloseTimer = null;
   }
   if (settingsCloseHandler) {
-    screen.removeEventListener('transitionend', settingsCloseHandler);
+    screen.removeEventListener('animationend', settingsCloseHandler);
     settingsCloseHandler = null;
   }
 }
-
-let settingsRevealTimer = null;
 
 function clearSettingsReveal() {
   if (settingsRevealTimer) {
@@ -113,6 +113,37 @@ function clearSettingsReveal() {
   }
   $('settingsScreen').classList.remove('is-revealing');
   $('openSettingsBtn')?.classList.remove('is-opening');
+  settingsGroupsRemaining = 0;
+}
+
+function finishSettingsClose(screen) {
+  if (!screen.classList.contains('is-closing')) return;
+  screen.hidden = true;
+  screen.classList.remove('is-opening', 'is-closing', 'is-revealing');
+  clearSettingsClose();
+  clearSettingsReveal();
+}
+
+function handleSettingsAnimationEnd(event) {
+  const screen = $('settingsScreen');
+  if (event.target === screen) {
+    if (event.animationName === 'settingsScreenEnter') {
+      screen.classList.remove('is-opening');
+    } else if (event.animationName === 'settingsScreenExit') {
+      finishSettingsClose(screen);
+    }
+    return;
+  }
+  if (event.target.classList?.contains('settings-group')
+    && event.animationName === 'settingsGroupReveal'
+    && settingsGroupsRemaining > 0) {
+    settingsGroupsRemaining -= 1;
+    if (settingsGroupsRemaining === 0) {
+      screen.classList.remove('is-revealing');
+      if (settingsRevealTimer) clearTimeout(settingsRevealTimer);
+      settingsRevealTimer = null;
+    }
+  }
 }
 
 function openSettings() {
@@ -120,57 +151,68 @@ function openSettings() {
   const trigger = $('openSettingsBtn');
   clearSettingsClose();
   clearSettingsReveal();
+
   screen.hidden = false;
-  screen.classList.remove('is-entering', 'is-leaving');
+  screen.classList.remove('is-opening', 'is-closing', 'is-revealing');
   hydrateControls();
   updatePermissionLabel();
   screen.scrollTo({ top: 0, behavior: 'auto' });
 
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    screen.classList.remove('is-entering');
-    return;
-  }
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
 
-  screen.classList.add('is-entering', 'is-revealing');
+  // Commit the visible base state before applying the CSS keyframe animation.
+  void screen.offsetWidth;
+  screen.addEventListener('animationend', handleSettingsAnimationEnd);
+  screen.classList.add('is-opening', 'is-revealing');
   trigger?.classList.add('is-opening');
-  requestAnimationFrame(() => requestAnimationFrame(() => {
-    screen.classList.remove('is-entering');
-  }));
 
-  // Keep the reveal state for the full duration of every staggered group animation.
+  settingsGroupsRemaining = screen.querySelectorAll('.settings-group').length;
+  if (!settingsGroupsRemaining) screen.classList.remove('is-revealing');
   settingsRevealTimer = window.setTimeout(() => {
     screen.classList.remove('is-revealing');
     trigger?.classList.remove('is-opening');
     settingsRevealTimer = null;
-  }, 920);
+    settingsGroupsRemaining = 0;
+  }, 900);
 }
 
 function closeSettings() {
   const screen = $('settingsScreen');
-  if (screen.hidden || screen.classList.contains('is-leaving')) return;
+  if (screen.hidden || screen.classList.contains('is-closing')) return;
+
   clearSettingsReveal();
+  clearSettingsClose();
+
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
     screen.hidden = true;
-    screen.classList.remove('is-entering', 'is-leaving');
+    screen.classList.remove('is-opening', 'is-closing', 'is-revealing');
     return;
   }
 
-  screen.classList.remove('is-entering');
-  screen.classList.add('is-leaving');
+  screen.classList.remove('is-opening', 'is-revealing', 'is-closing');
+  void screen.offsetWidth;
+  screen.addEventListener('animationend', handleSettingsAnimationEnd);
+  screen.classList.add('is-closing');
 
-  const finishClose = () => {
-    if (!screen.classList.contains('is-leaving')) return;
-    screen.hidden = true;
-    screen.classList.remove('is-leaving');
-    clearSettingsClose();
-  };
-  settingsCloseHandler = (event) => {
-    if (event.target === screen && event.propertyName === 'transform') finishClose();
-  };
-
-  screen.addEventListener('transitionend', settingsCloseHandler);
-  settingsCloseTimer = window.setTimeout(finishClose, 620);
+  settingsCloseHandler = handleSettingsAnimationEnd;
+  settingsCloseTimer = window.setTimeout(() => finishSettingsClose(screen), 520);
 }
+
+window.MetkiMotionDiagnostics = () => {
+  const screen = $('settingsScreen');
+  const style = screen ? getComputedStyle(screen) : null;
+  return {
+    reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+    settingsScreenFound: Boolean(screen),
+    settingsScreenHidden: screen?.hidden ?? null,
+    settingsScreenClasses: screen ? [...screen.classList] : [],
+    computedDisplay: style?.display ?? null,
+    computedAnimationName: style?.animationName ?? null,
+    computedOpacity: style?.opacity ?? null,
+    computedTransform: style?.transform ?? null,
+    settingsGroupCount: screen?.querySelectorAll('.settings-group').length ?? 0
+  };
+};
 
 $('openSettingsBtn')?.addEventListener('click', openSettings);
 $('settingsBackBtn')?.addEventListener('click', closeSettings);
