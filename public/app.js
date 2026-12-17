@@ -83,6 +83,8 @@ const rememberLocationPermission = (enabled) => {
 const state = {
   map: null, placing: false, point: null, markers: new Map(), user: null, events: [],
   locationMarker: null, locationWatchId: null, locationStarted: false, hasInitialFix: false,
+  gpsHeading: null, compassEnabled: false, compassHeading: null, compassHasFirstReading: false,
+  compassCheckTimer: null,
   chatMessages: [], chatTimer: null, chatLoading: false, chatSending: false, telegramVerified: false,
   selectedEvent: null, eventsTimer: null, route: null, routeEventId: null, routeLoading: false,
   contextPopup: null, longPressTimer: null, longPressStart: null,
@@ -633,6 +635,121 @@ function createCurrentLocationMarker() {
   return root;
 }
 
+function normalizeCompassHeading(value) {
+  if (!Number.isFinite(value)) return null;
+  return ((value % 360) + 360) % 360;
+}
+
+function applyLocationArrowHeading(heading) {
+  const normalized = normalizeCompassHeading(heading);
+  if (!state.locationMarker || normalized === null) return;
+  state.locationMarker.getElement().style.setProperty('--bearing', normalized + 'deg');
+}
+
+function updateCompassButton() {
+  const button = $('compassBtn');
+  button.classList.toggle('compass-active', state.compassEnabled);
+  button.setAttribute('aria-pressed', String(state.compassEnabled));
+  button.setAttribute('aria-label', state.compassEnabled ? 'Выключить компас' : 'Включить компас');
+  button.title = state.compassEnabled ? 'Компас включён' : 'Направление телефона';
+}
+
+function getCompassHeadingFromEvent(event) {
+  // iOS Safari exposes a calibrated heading measured clockwise from magnetic north.
+  if (Number.isFinite(event.webkitCompassHeading)) {
+    return normalizeCompassHeading(event.webkitCompassHeading);
+  }
+
+  // Other browsers must explicitly mark alpha as absolute; relative alpha is not a compass.
+  if (event.absolute === true && Number.isFinite(event.alpha)) {
+    return normalizeCompassHeading(360 - event.alpha);
+  }
+  return null;
+}
+
+function handleDeviceOrientation(event) {
+  if (!state.compassEnabled) return;
+  const heading = getCompassHeadingFromEvent(event);
+  if (heading === null) return;
+
+  // Smooth the shortest angular distance, including the 359° -> 0° boundary.
+  if (state.compassHeading === null) {
+    state.compassHeading = heading;
+  } else {
+    const delta = ((heading - state.compassHeading + 540) % 360) - 180;
+    state.compassHeading = normalizeCompassHeading(state.compassHeading + delta * 0.24);
+  }
+
+  if (!state.compassHasFirstReading) {
+    state.compassHasFirstReading = true;
+    clearTimeout(state.compassCheckTimer);
+    state.compassCheckTimer = null;
+    showStatus('Компас активен');
+  }
+  applyLocationArrowHeading(state.compassHeading);
+}
+
+function stopCompass() {
+  window.removeEventListener('deviceorientation', handleDeviceOrientation);
+  window.removeEventListener('deviceorientationabsolute', handleDeviceOrientation);
+  clearTimeout(state.compassCheckTimer);
+  state.compassCheckTimer = null;
+  state.compassEnabled = false;
+  state.compassHeading = null;
+  state.compassHasFirstReading = false;
+  updateCompassButton();
+  if (Number.isFinite(state.gpsHeading)) applyLocationArrowHeading(state.gpsHeading);
+}
+
+async function toggleCompass() {
+  if (state.compassEnabled) {
+    stopCompass();
+    showStatus('Компас выключен');
+    return;
+  }
+
+  if (!window.isSecureContext && location.hostname !== 'localhost') {
+    showStatus('Компас работает только через защищённое HTTPS-соединение');
+    return;
+  }
+
+  const OrientationEvent = window.DeviceOrientationEvent;
+  if (!OrientationEvent) {
+    showStatus('Это устройство или браузер не поддерживает компас');
+    return;
+  }
+
+  try {
+    // Start location in parallel so the existing arrow is visible when heading arrives.
+    if (!state.locationStarted) startLocation({ silent: true });
+
+    // iOS requires this permission request to originate from a direct button press.
+    if (typeof OrientationEvent.requestPermission === 'function') {
+      const permission = await OrientationEvent.requestPermission();
+      if (permission !== 'granted') {
+        showStatus('Разрешите доступ к движению и ориентации устройства');
+        return;
+      }
+    }
+
+    state.compassEnabled = true;
+    state.compassHeading = null;
+    state.compassHasFirstReading = false;
+    window.addEventListener('deviceorientation', handleDeviceOrientation, true);
+    window.addEventListener('deviceorientationabsolute', handleDeviceOrientation, true);
+    updateCompassButton();
+    showStatus('Компас включён — поверните телефон');
+    state.compassCheckTimer = setTimeout(() => {
+      if (state.compassEnabled && !state.compassHasFirstReading) {
+        showStatus('Не удалось получить направление. Проверьте разрешение и датчики устройства');
+      }
+    }, 4500);
+  } catch {
+    stopCompass();
+    showStatus('Не удалось включить компас. Проверьте разрешение в настройках устройства');
+  }
+}
+
 function updateCurrentLocation(position, shouldCenter = false) {
   if (!state.map) return;
   const { latitude, longitude, heading } = position.coords;
@@ -647,7 +764,8 @@ function updateCurrentLocation(position, shouldCenter = false) {
     state.locationMarker.setLngLat([longitude, latitude]);
   }
   if (Number.isFinite(heading)) {
-    state.locationMarker.getElement().style.setProperty('--bearing', heading + 'deg');
+    state.gpsHeading = normalizeCompassHeading(heading);
+    if (!state.compassEnabled) applyLocationArrowHeading(state.gpsHeading);
   }
   $('locateBtn').classList.add('location-active');
   if (shouldCenter || !state.hasInitialFix) {
@@ -785,6 +903,8 @@ try {
 }
 
 $('locateBtn').addEventListener('click', startLocation);
+$('compassBtn').addEventListener('click', toggleCompass);
+updateCompassButton();
 
 function setMapActionMode(mode) {
   const button = $('addMarkerBtn');
