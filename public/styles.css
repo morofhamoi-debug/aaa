@@ -859,7 +859,7 @@ textarea::placeholder{color:var(--muted)}
 .sheet:not([hidden]), .route-panel:not([hidden]), .map-search-results:not([hidden]) {
   animation: metkiPanelEnter var(--motion-panel) var(--motion-enter) both;
 }
-.sheet.is-closing { animation: metkiPanelExit 230ms var(--motion-exit) both; }
+.sheet.is-closing, .route-panel.is-closing, .map-search-results.is-closing { animation: metkiPanelExit 230ms var(--motion-exit) both; }
 .sheet.is-opening { animation: metkiPanelEnter var(--motion-panel) var(--motion-enter) both; }
 .route-panel { animation: metkiPanelEnter var(--motion-panel) var(--motion-enter) both; }
 .map-search-result {
