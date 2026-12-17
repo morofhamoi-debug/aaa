@@ -101,7 +101,7 @@ const sanitizeSettings = (value) => {
 };
 const getMetkiProfile = async (telegramId) => {
   const rows = await supabaseRequest(
-    'metki_profiles?select=display_name&telegram_id=eq.' + encodeURIComponent(telegramId) + '&limit=1'
+    'metki_profiles?select=display_name,is_admin,access_expires_at&telegram_id=eq.' + encodeURIComponent(telegramId) + '&limit=1'
   );
   return rows?.[0] || {};
 };
