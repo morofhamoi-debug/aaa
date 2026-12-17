@@ -1631,7 +1631,11 @@ async function initProfile() {
       body: JSON.stringify({ initData: tg.initData })
     });
     const data = await response.json();
-    if (!response.ok) throw new Error(data.error || 'Ошибка авторизации');
+    if (!response.ok) {
+      const error = new Error(data.error || 'Ошибка авторизации');
+      error.code = data.code || '';
+      throw error;
+    }
     state.telegramVerified = true;
     state.chatAuthError = false;
     renderProfile(data.user);
@@ -1657,6 +1661,18 @@ async function initProfile() {
     state.telegramVerified = false;
     state.chatAuthError = true;
     updateChatAvailability();
+    if (['access_expired', 'account_blocked', 'account_suspended'].includes(error.code)) {
+      let gate = document.getElementById('metkiAccessGate');
+      if (!gate) {
+        gate = document.createElement('div');
+        gate.id = 'metkiAccessGate';
+        gate.style.cssText = 'position:fixed;inset:0;z-index:99999;display:grid;place-items:center;padding:24px;background:rgba(15,18,26,.72);backdrop-filter:blur(12px);';
+        gate.innerHTML = '<section style="width:min(420px,100%);padding:28px;border-radius:24px;background:var(--surface,#fff);color:var(--text,#171923);text-align:center;box-shadow:0 20px 70px rgba(0,0,0,.25)"><div style="font-size:30px;margin-bottom:12px">🔒</div><h2 style="margin:0 0 10px">Доступ ограничен</h2><p id="metkiAccessGateMessage" style="line-height:1.55"></p><p style="font-size:12px;opacity:.7">Обратитесь к администрации проекта.</p></section>';
+        document.body.appendChild(gate);
+      }
+      gate.querySelector('#metkiAccessGateMessage').textContent = error.message;
+      document.querySelectorAll('main, .tabbar, .settings-screen').forEach((node) => { node.inert = true; });
+    }
     setChatNotice('Не удалось подтвердить Telegram. Откройте Mini App кнопкой бота. Если ошибка повторится даже внутри Telegram, нужно проверить TELEGRAM_BOT_TOKEN в Render: он должен относиться к тому же боту.', 'error');
     $('authNote').textContent = error.message || 'Не удалось подтвердить Telegram.';
   }
