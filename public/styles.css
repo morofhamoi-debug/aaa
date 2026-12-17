@@ -405,7 +405,7 @@ textarea::placeholder{color:var(--muted)}
   .route-time-stat strong{font-size:27px}
   .route-steps{max-height:112px}
 }
-@media(prefers-reduced-motion:reduce){.route-panel{animation:none}}
+
 
 
 /* Address search and compact route summary. */
@@ -779,4 +779,189 @@ textarea::placeholder{color:var(--muted)}
   .settings-switch,.settings-switch::before{
     animation:none!important;transition:none!important;scroll-behavior:auto!important;
   }
+}
+
+
+/* Metki motion system — shared timings and interaction feedback. */
+:root {
+  --motion-fast: 150ms;
+  --motion-control: 210ms;
+  --motion-panel: 300ms;
+  --motion-screen: 360ms;
+  --motion-ease: cubic-bezier(.22, .72, .2, 1);
+  --motion-enter: cubic-bezier(.2, .85, .25, 1);
+  --motion-exit: cubic-bezier(.4, 0, .2, 1);
+  --motion-distance: 10px;
+  --motion-scale: .985;
+}
+
+@keyframes metkiViewEnter {
+  from { opacity: 0; transform: translate3d(0, 7px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes metkiPanelEnter {
+  from { opacity: 0; transform: translate3d(0, 14px, 0) scale(.99); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+@keyframes metkiPanelExit {
+  from { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+  to { opacity: 0; transform: translate3d(0, 12px, 0) scale(.99); }
+}
+@keyframes metkiMessageEnter {
+  from { opacity: 0; transform: translate3d(0, 7px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes metkiDialogEnter {
+  from { opacity: 0; transform: translate3d(0, 9px, 0) scale(.985); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+@keyframes metkiDialogExit {
+  from { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+  to { opacity: 0; transform: translate3d(0, 7px, 0) scale(.99); }
+}
+
+.view.active:not(#mapView) {
+  animation: metkiViewEnter var(--motion-screen) var(--motion-enter) both;
+}
+.tab {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  transition: color var(--motion-control) var(--motion-ease);
+}
+.tab svg {
+  transform-origin: 50% 50%;
+  transition: transform var(--motion-control) var(--motion-ease), opacity var(--motion-control) ease;
+}
+.tab:active { scale: .96; }
+.tab.active svg { transform: translateY(-1px) scale(1.035); }
+.icon-button, .close-sheet, .route-close, .settings-back,
+.map-search > button, .chat-send, .primary, .secondary,
+.detail-action, .settings-primary, .settings-secondary,
+.settings-danger-button, .settings-action-row, .settings-danger-row {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  transition:
+    transform var(--motion-control) var(--motion-ease),
+    background-color var(--motion-control) ease,
+    color var(--motion-control) ease,
+    border-color var(--motion-control) ease,
+    box-shadow var(--motion-control) ease,
+    opacity var(--motion-control) ease;
+}
+.icon-button:active, .close-sheet:active, .route-close:active,
+.map-search > button:active, .chat-send:active,
+.primary:active, .secondary:active, .detail-action:active {
+  scale: .96;
+}
+.profile-card, .profile-note, .chat-notice, .settings-group {
+  transition: background-color var(--motion-control) ease, border-color var(--motion-control) ease;
+}
+.sheet:not([hidden]), .route-panel:not([hidden]), .map-search-results:not([hidden]) {
+  animation: metkiPanelEnter var(--motion-panel) var(--motion-enter) both;
+}
+.sheet.is-closing, .route-panel.is-closing, .map-search-results.is-closing { animation: metkiPanelExit 230ms var(--motion-exit) both; }
+.sheet.is-opening { animation: metkiPanelEnter var(--motion-panel) var(--motion-enter) both; }
+.route-panel { animation: metkiPanelEnter var(--motion-panel) var(--motion-enter) both; }
+.map-search-result {
+  transition: background-color var(--motion-fast) ease, color var(--motion-fast) ease;
+}
+.map-search-result:active { background: var(--surface-soft); }
+.map-status { transition: opacity var(--motion-control) ease, transform var(--motion-control) var(--motion-ease); }
+.map-status.visible { transform: translate(-50%, 0); }
+.map-hint:not([hidden]) { animation: metkiPanelEnter var(--motion-control) var(--motion-enter) both; }
+.placement-cancel:not([hidden]), .placement-confirm:not([hidden]) {
+  animation: metkiPanelEnter var(--motion-control) var(--motion-enter) both;
+}
+.placement-cursor-pulse { will-change: auto; }
+.map-marker { transition: opacity var(--motion-control) ease; }
+.marker-tile { transition: transform var(--motion-control) var(--motion-ease), box-shadow var(--motion-control) ease; }
+.map-marker:active .marker-tile { transform: scale(.94); }
+.chat-message { animation: metkiMessageEnter 240ms var(--motion-enter) both; }
+.chat-bubble { transition: background-color var(--motion-control) ease, box-shadow var(--motion-control) ease; }
+.chat-composer textarea { transition: border-color var(--motion-control) ease, background-color var(--motion-control) ease; }
+.chat-send { transition: transform var(--motion-control) var(--motion-ease), opacity var(--motion-control) ease, background-color var(--motion-control) ease; }
+.settings-dialog[open] { animation: metkiDialogEnter var(--motion-panel) var(--motion-enter) both; }
+.settings-dialog[open].is-closing { animation: metkiDialogExit 180ms var(--motion-exit) both; }
+.settings-dialog::backdrop { transition: background-color var(--motion-panel) ease; }
+.metki-foreground-toast { transition: opacity var(--motion-control) ease, transform var(--motion-control) var(--motion-ease); }
+
+/* The map action keeps its geometry fixed; only its composited offset and scale move. */
+.map-action {
+  left: 50%;
+  --map-action-offset: 0px;
+  transform: translateX(calc(-50% + var(--map-action-offset)));
+  transition: transform var(--motion-panel) var(--motion-enter), box-shadow var(--motion-control) ease;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.map-action.is-collapsed { left: 50%; --map-action-offset: calc(-33.333vw); }
+.map-action.is-collapsed:active, .map-action.is-placing:active,
+.map-action:not(.is-collapsed):not(.is-placing):active { scale: .96; }
+.map-action-menu, .map-action-plus, .map-action-label {
+  transition:
+    transform var(--motion-control) var(--motion-ease),
+    opacity var(--motion-control) ease,
+    left var(--motion-control) var(--motion-ease);
+}
+.map-action.is-collapsed .map-action-label,
+.map-action.is-placing .map-action-label { max-width: 0; }
+.map-wrap.has-route #addMarkerBtn {
+  transform: translateX(calc(-50% + var(--map-action-offset))) translateY(10px);
+}
+@media (max-width: 380px) {
+  .map-action.is-collapsed { left: 50%; --map-action-offset: calc(-33.333vw); }
+}
+
+/* Do not animate MapLibre's canvas, camera, or internal marker transforms. */
+@media (prefers-reduced-motion: reduce) {
+  :root { --motion-fast: 1ms; --motion-control: 1ms; --motion-panel: 1ms; --motion-screen: 1ms; }
+  .view.active:not(#mapView), .sheet:not([hidden]), .route-panel:not([hidden]),
+  .map-search-results:not([hidden]), .map-hint:not([hidden]),
+  .placement-cancel:not([hidden]), .placement-confirm:not([hidden]),
+  .chat-message, .settings-dialog[open] {
+    animation-duration: 1ms;
+    animation-iteration-count: 1;
+  }
+  .map-action, .map-action-menu, .map-action-plus, .map-action-label,
+  .tab, .tab svg, .icon-button, .close-sheet, .route-close,
+  .settings-back, .map-search > button, .chat-send, .primary, .secondary,
+  .detail-action, .settings-primary, .settings-secondary,
+  .settings-danger-button, .settings-action-row, .settings-danger-row,
+  .sheet, .map-status, .map-search-result, .chat-bubble,
+  .chat-composer textarea, .metki-foreground-toast {
+    transition-duration: 1ms;
+  }
+  .tab:active, .icon-button:active, .close-sheet:active, .route-close:active,
+  .map-search > button:active, .chat-send:active, .primary:active,
+  .secondary:active, .detail-action:active, .map-action:active {
+    scale: 1;
+  }
+}
+
+
+/* Collapse the map action by clipping its fixed-size surface, never by animating width. */
+.map-action {
+  width: 190px;
+  height: 50px;
+  padding: 0 18px;
+  border-radius: 25px;
+  clip-path: inset(0 round 25px);
+  -webkit-clip-path: inset(0 round 25px);
+  transition:
+    transform var(--motion-panel) var(--motion-enter),
+    clip-path var(--motion-panel) var(--motion-enter),
+    -webkit-clip-path var(--motion-panel) var(--motion-enter),
+    box-shadow var(--motion-control) ease;
+}
+.map-action.is-collapsed {
+  width: 190px;
+  height: 50px;
+  padding: 0 18px;
+  border-radius: 25px;
+  clip-path: inset(0 calc(50% - 25px) 0 round 25px);
+  -webkit-clip-path: inset(0 calc(50% - 25px) 0 round 25px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .map-action { transition-duration: 1ms; }
+  .location-btn.location-loading { animation-duration: 1ms; animation-iteration-count: 1; }
 }

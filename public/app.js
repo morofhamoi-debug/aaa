@@ -83,6 +83,53 @@ function applyAppTheme(dark) {
 applyAppTheme(currentThemeIsDark());
 
 const $ = (id) => document.getElementById(id);
+
+const panelMotionTimers = new WeakMap();
+function setAnimatedVisibility(id, visible) {
+  const element = $(id);
+  if (!element) return;
+  const previousTimer = panelMotionTimers.get(element);
+  if (previousTimer) clearTimeout(previousTimer);
+  panelMotionTimers.delete(element);
+
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (visible) {
+    if (!element.hidden && !element.classList.contains('is-closing')) return;
+    element.hidden = false;
+    element.classList.remove('is-closing');
+    if (reduced) {
+      element.classList.remove('is-opening');
+      return;
+    }
+    element.classList.remove('is-opening');
+    void element.offsetWidth;
+    element.classList.add('is-opening');
+    const timer = setTimeout(() => {
+      element.classList.remove('is-opening');
+      panelMotionTimers.delete(element);
+    }, 340);
+    panelMotionTimers.set(element, timer);
+    return;
+  }
+
+  if (element.hidden) return;
+  if (reduced) {
+    element.hidden = true;
+    element.classList.remove('is-opening', 'is-closing');
+    return;
+  }
+  element.classList.remove('is-opening');
+  element.classList.add('is-closing');
+  const timer = setTimeout(() => {
+    if (element.classList.contains('is-closing')) {
+      element.hidden = true;
+      element.classList.remove('is-closing');
+    }
+    panelMotionTimers.delete(element);
+  }, 250);
+  panelMotionTimers.set(element, timer);
+}
+
 const views = ['mapView', 'chatView', 'profileView'];
 const LOCATION_PERMISSION_KEY = 'metki-location-enabled';
 const COMPASS_PERMISSION_KEY = 'metki-compass-permission-granted';
@@ -253,8 +300,8 @@ function openDetails(event) {
   reportButton.disabled = false;
   reportButton.querySelector('span').textContent = 'Пожаловаться';
   deleteButton.disabled = false;
-  $('detailSheet').hidden = false;
-  $('markerSheet').hidden = true;
+  setAnimatedVisibility('detailSheet', true);
+  setAnimatedVisibility('markerSheet', false);
 }
 
 function formatTime(value) {
@@ -300,7 +347,7 @@ async function loadEvents() {
     if (newEvents.length) window.dispatchEvent(new CustomEvent('metki:new-markers', { detail: { events: newEvents } }));
     if (state.selectedEvent && !activeIds.has(state.selectedEvent.id)) {
       state.selectedEvent = null;
-      $('detailSheet').hidden = true;
+      setAnimatedVisibility('detailSheet', false);
     }
     updateMyMarkerCount();
   } catch (error) {
@@ -370,7 +417,7 @@ function fitActiveRoute() {
 function clearRoute() {
   state.route = null;
   state.routeEventId = null;
-  $('routePanel').hidden = true;
+  setAnimatedVisibility('routePanel', false);
   $('map').parentElement.classList.remove('has-route');
   if (state.map) {
     if (state.map.getLayer('active-route-line')) state.map.removeLayer('active-route-line');
@@ -439,9 +486,9 @@ async function buildRouteToPoint(destination, destinationLabel = 'Выбранн
     $('routeDestination').textContent = String(destinationLabel || 'Выбранная точка').replace(/\\s+/g, ' ').slice(0, 90);
     $('routeDuration').textContent = '≈ ' + formatRouteDuration(Number(data.route.duration));
     $('routeDistance').textContent = formatRouteDistance(Number(data.route.distance));
-    $('detailSheet').hidden = true;
-    $('routeSearchResults').hidden = true;
-    $('routePanel').hidden = false;
+    setAnimatedVisibility('detailSheet', false);
+    setAnimatedVisibility('routeSearchResults', false);
+    setAnimatedVisibility('routePanel', true);
     $('map').parentElement.classList.add('has-route');
     ensureRouteLayers();
     fitActiveRoute();
@@ -509,7 +556,7 @@ function renderRouteSearchMessage(message) {
   item.className = 'map-search-empty';
   item.textContent = message;
   box.append(item);
-  box.hidden = false;
+  setAnimatedVisibility('routeSearchResults', true);
 }
 
 async function searchRouteAddress(query) {
@@ -520,7 +567,7 @@ async function searchRouteAddress(query) {
   state.routeSearchController = null;
 
   if (cleanQuery.length < 2) {
-    resultsBox.hidden = true;
+    setAnimatedVisibility('routeSearchResults', false);
     resultsBox.replaceChildren();
     return;
   }
@@ -565,12 +612,12 @@ async function searchRouteAddress(query) {
         clearTimeout(state.routeSearchTimer);
         state.routeSearchController?.abort();
         $('routeSearchInput').value = result.label;
-        resultsBox.hidden = true;
+        setAnimatedVisibility('routeSearchResults', false);
         buildRouteToPoint({ latitude: result.latitude, longitude: result.longitude }, result.label);
       });
       resultsBox.append(item);
     }
-    resultsBox.hidden = false;
+    setAnimatedVisibility('routeSearchResults', true);
   } catch (error) {
     if (error.name === 'AbortError' || sequence !== state.routeSearchSequence) return;
     renderRouteSearchMessage(error.message || 'Ошибка поиска адреса.');
@@ -586,7 +633,7 @@ function scheduleRouteAddressSearch() {
     state.routeSearchSequence++;
     state.routeSearchController?.abort();
     state.routeSearchController = null;
-    $('routeSearchResults').hidden = true;
+    setAnimatedVisibility('routeSearchResults', false);
     $('routeSearchResults').replaceChildren();
     return;
   }
@@ -598,20 +645,20 @@ function scheduleRouteAddressSearch() {
 $('routeSearchInput').addEventListener('input', scheduleRouteAddressSearch);
 $('routeSearchInput').addEventListener('focus', () => {
   if ($('routeSearchInput').value.trim().length >= 2 && $('routeSearchResults').childElementCount) {
-    $('routeSearchResults').hidden = false;
+    setAnimatedVisibility('routeSearchResults', true);
   }
 });
 $('routeSearchInput').addEventListener('keydown', (event) => {
   if (event.key === 'Escape') {
     clearTimeout(state.routeSearchTimer);
     state.routeSearchController?.abort();
-    $('routeSearchResults').hidden = true;
+    setAnimatedVisibility('routeSearchResults', false);
     $('routeSearchInput').blur();
   }
 });
 document.addEventListener('pointerdown', (event) => {
   if (event.target.closest?.('.map-search') || event.target.closest?.('#routeSearchResults')) return;
-  $('routeSearchResults').hidden = true;
+  setAnimatedVisibility('routeSearchResults', false);
 });
 $('routeSearchForm').addEventListener('submit', (event) => {
   event.preventDefault();
@@ -1031,8 +1078,8 @@ function beginMarkerPlacement() {
     showStatus('Карта ещё загружается. Попробуйте ещё раз');
     return;
   }
-  $('detailSheet').hidden = true;
-  $('markerSheet').hidden = true;
+  setAnimatedVisibility('detailSheet', false);
+  setAnimatedVisibility('markerSheet', false);
   state.point = null;
   state.placing = true;
   $('placementCursor').hidden = false;
@@ -1053,7 +1100,7 @@ function confirmMarkerPlacement() {
   $('placementCursor').hidden = true;
   $('mapHint').hidden = true;
   setMapActionMode('collapsed');
-  $('markerSheet').hidden = false;
+  setAnimatedVisibility('markerSheet', true);
   $('eventDescription').focus();
 }
 
@@ -1069,14 +1116,14 @@ $('cancelPlacementBtn').addEventListener('click', cancelMarkerPlacement);
 $('confirmPlacementBtn').addEventListener('click', confirmMarkerPlacement);
 
 function closeCreateSheet() {
-  $('markerSheet').hidden = true;
+  setAnimatedVisibility('markerSheet', false);
   $('eventDescription').value = '';
   $('descriptionCount').textContent = '0';
   cancelMarkerPlacement();
 }
 $('cancelMarker').addEventListener('click', closeCreateSheet);
 $('closeDetails').addEventListener('click', () => {
-  $('detailSheet').hidden = true;
+  setAnimatedVisibility('detailSheet', false);
   state.selectedEvent = null;
 });
 
@@ -1098,7 +1145,7 @@ async function deleteSelectedEvent() {
     state.markers.delete(event.id);
     state.events = state.events.filter((item) => item.id !== event.id);
     state.selectedEvent = null;
-    $('detailSheet').hidden = true;
+    setAnimatedVisibility('detailSheet', false);
     updateMyMarkerCount();
     showStatus('Метка удалена');
   } catch (error) {
@@ -1128,7 +1175,7 @@ async function reportSelectedEvent() {
       state.markers.delete(event.id);
       state.events = state.events.filter((item) => item.id !== event.id);
       state.selectedEvent = null;
-      $('detailSheet').hidden = true;
+      setAnimatedVisibility('detailSheet', false);
       updateMyMarkerCount();
       showStatus('Метка удалена после жалоб разных пользователей');
     } else if (data.alreadyReported) {
@@ -1180,64 +1227,99 @@ $('saveMarker').addEventListener('click', async () => {
   }
 });
 
+function createChatMessageElement(item) {
+  const row = document.createElement('article');
+  const ownMessage = String(item.author_telegram_id) === String(currentTelegramId());
+  row.className = 'chat-message' + (ownMessage ? ' own' : '');
+  row.dataset.messageId = String(item.id);
+
+  const avatar = document.createElement('div');
+  avatar.className = 'chat-avatar';
+  if (item.author_photo_url) {
+    const image = document.createElement('img');
+    image.src = item.author_photo_url;
+    image.alt = '';
+    image.referrerPolicy = 'no-referrer';
+    image.onerror = () => { avatar.textContent = (item.author_name || 'М').trim().slice(0, 1).toUpperCase(); };
+    avatar.append(image);
+  } else avatar.textContent = (item.author_name || 'М').trim().slice(0, 1).toUpperCase();
+
+  const content = document.createElement('div');
+  content.className = 'chat-message-content';
+  const meta = document.createElement('div');
+  meta.className = 'chat-message-meta';
+  const name = document.createElement('span');
+  name.className = 'chat-author';
+  name.textContent = ownMessage ? 'Вы' : (item.author_name || 'Пользователь');
+  const time = document.createElement('time');
+  time.textContent = formatChatTime(item.created_at);
+  meta.append(name, time);
+
+  if (ownMessage) {
+    const removeButton = document.createElement('button');
+    removeButton.type = 'button';
+    removeButton.className = 'chat-delete-message';
+    removeButton.setAttribute('aria-label', 'Удалить сообщение');
+    removeButton.title = 'Удалить сообщение';
+    removeButton.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5"/></svg>';
+    removeButton.addEventListener('click', () => deleteChatMessage(item.id, removeButton));
+    meta.append(removeButton);
+  }
+
+  const bubble = document.createElement('p');
+  bubble.className = 'chat-bubble';
+  bubble.textContent = item.message || '';
+  content.append(meta, bubble);
+  row.append(avatar, content);
+  return row;
+}
+
 function renderChatMessages(messages, preserveScroll = true) {
   const container = $('chatMessages');
   const nearBottom = container.scrollHeight - container.scrollTop - container.clientHeight < 90;
-  const previousLast = state.chatMessages.at(-1)?.id;
+  const existingRows = new Map(
+    [...container.querySelectorAll('.chat-message[data-message-id]')]
+      .map((row) => [row.dataset.messageId, row])
+  );
   state.chatMessages = messages;
-  container.replaceChildren();
+
   if (!messages.length) {
-    const empty = document.createElement('div');
-    empty.className = 'chat-state';
+    for (const row of existingRows.values()) row.remove();
+    let empty = container.querySelector('.chat-state');
+    if (!empty) {
+      empty = document.createElement('div');
+      empty.className = 'chat-state';
+      container.append(empty);
+    }
     empty.textContent = 'Пока сообщений нет. Начните общение первым.';
-    container.append(empty);
   } else {
+    container.querySelector('.chat-state')?.remove();
+    const activeIds = new Set();
     for (const item of messages) {
-      const row = document.createElement('article');
-      const ownMessage = String(item.author_telegram_id) === String(currentTelegramId());
-      row.className = 'chat-message' + (ownMessage ? ' own' : '');
-      const avatar = document.createElement('div');
-      avatar.className = 'chat-avatar';
-      if (item.author_photo_url) {
-        const image = document.createElement('img');
-        image.src = item.author_photo_url;
-        image.alt = '';
-        image.referrerPolicy = 'no-referrer';
-        image.onerror = () => { avatar.textContent = (item.author_name || 'М').trim().slice(0,1).toUpperCase(); };
-        avatar.append(image);
-      } else avatar.textContent = (item.author_name || 'М').trim().slice(0,1).toUpperCase();
-      const content = document.createElement('div');
-      content.className = 'chat-message-content';
-      const meta = document.createElement('div');
-      meta.className = 'chat-message-meta';
-      const name = document.createElement('span');
-      name.className = 'chat-author';
-      name.textContent = item.author_telegram_id && String(item.author_telegram_id) === String(state.user?.id) ? 'Вы' : (item.author_name || 'Пользователь');
-      const time = document.createElement('time');
-      time.textContent = formatChatTime(item.created_at);
-      meta.append(name, time);
-      if (ownMessage) {
-        const removeButton = document.createElement('button');
-        removeButton.type = 'button';
-        removeButton.className = 'chat-delete-message';
-        removeButton.setAttribute('aria-label', 'Удалить сообщение');
-        removeButton.title = 'Удалить сообщение';
-        removeButton.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5"/></svg>';
-        removeButton.addEventListener('click', () => deleteChatMessage(item.id, removeButton));
-        meta.append(removeButton);
+      const id = String(item.id);
+      activeIds.add(id);
+      const existing = existingRows.get(id);
+      if (existing) {
+        const bubble = existing.querySelector('.chat-bubble');
+        if (bubble && bubble.textContent !== (item.message || '')) bubble.textContent = item.message || '';
+        const time = existing.querySelector('.chat-message-meta time');
+        const nextTime = formatChatTime(item.created_at);
+        if (time && time.textContent !== nextTime) time.textContent = nextTime;
+      } else {
+        container.append(createChatMessageElement(item));
       }
-      const text = document.createElement('p');
-      text.className = 'chat-bubble';
-      text.textContent = item.message || '';
-      content.append(meta, text);
-      row.append(avatar, content);
-      container.append(row);
+    }
+    for (const [id, row] of existingRows) {
+      if (!activeIds.has(id)) row.remove();
     }
   }
-  if (!preserveScroll || nearBottom || previousLast !== messages.at(-1)?.id) container.scrollTop = container.scrollHeight;
+
+  // Preserve the reader's exact position during polling; only follow when already at the bottom.
+  if (!preserveScroll || nearBottom) container.scrollTop = container.scrollHeight;
   const count = $('chatMessageCount');
   if (count) count.textContent = String(messages.length);
 }
+
 function formatChatTime(value) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return '';
