@@ -16,7 +16,7 @@ export function normalizeEventMarkers(events) {
     if (!Number.isFinite(latitude) || !Number.isFinite(longitude)
       || latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) continue;
 
-    const id = String(event.id);
+    const id = String(event.id).trim();
     normalizedById.set(id, { ...event, id, latitude, longitude });
   }
 
@@ -56,5 +56,5 @@ export function getEventMarkerBounds(events) {
     maxLatitude = Math.max(maxLatitude, event.latitude);
   }
 
-  return [minLongitude, minLatitude, maxLongitude, maxLatitude];
+  return [[minLongitude, minLatitude], [maxLongitude, maxLatitude]];
 }
