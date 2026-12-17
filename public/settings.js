@@ -134,12 +134,13 @@ function closeSettings() {
 }
 
 window.addEventListener('metki:navigate-back', (event) => {
-  if (event.detail?.from === 'settings') settingsMotion.close();
   const openDialog = [$('deleteAccountDialog'), $('settingsInfoDialog')].find((dialog) => dialog?.open);
   if (openDialog) {
     event.preventDefault();
     closeAnimatedDialog(openDialog);
+    return;
   }
+  if (event.detail?.from === 'settings') settingsMotion.close();
 });
 
 window.MetkiMotionDiagnostics = () => {
