@@ -222,7 +222,7 @@ $legal('submitPrivacyRequestBtn')?.addEventListener('click', async () => {
       })
     });
     $legal('privacyRequestDetails').value = '';
-    $legal('privacyRequestStatus').textContent = 'Запрос зарегистрирован. Его фактическое исполнение будет отражено в статусе.';
+    $legal('privacyRequestStatus').textContent = 'Запрос зарегистрирован. Он не удаляет и не изменяет данные автоматически; исполнение требует отдельной проверки оператором.';
     await loadLegalData();
   } catch (error) {
     $legal('privacyRequestStatus').textContent = error.message || 'Не удалось отправить запрос.';
