@@ -52,7 +52,7 @@ test('returns valid bounds for all marker coordinates and null for an empty list
   assert.deepEqual(getEventMarkerBounds([
     { id: 'a', latitude: 10, longitude: 20 },
     { id: 'b', latitude: -5, longitude: 35 }
-  ]), [20, -5, 35, 10]);
+  ]), [[20, -5], [35, 10]]);
   assert.equal(getEventMarkerBounds([]), null);
 });
 
