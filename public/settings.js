@@ -1,3 +1,4 @@
+import { createSettingsMotionController } from './settings-motion.js';
 const tg = window.Telegram?.WebApp;
 const SETTINGS_KEY = 'metki-settings-v1';
 const DEFAULTS = Object.freeze({
@@ -89,108 +90,22 @@ function showInfo(title, message) {
   $('settingsInfoDialog').showModal();
 }
 
-let settingsCloseTimer = null;
-let settingsRevealTimer = null;
-let settingsGroupsRemaining = 0;
-
-function clearSettingsClose() {
-  if (settingsCloseTimer) {
-    clearTimeout(settingsCloseTimer);
-    settingsCloseTimer = null;
-  }
-}
-
-function clearSettingsReveal() {
-  if (settingsRevealTimer) {
-    clearTimeout(settingsRevealTimer);
-    settingsRevealTimer = null;
-  }
-  $('settingsScreen').classList.remove('is-revealing');
-  $('openSettingsBtn')?.classList.remove('is-opening');
-  settingsGroupsRemaining = 0;
-}
-
-function finishSettingsClose(screen) {
-  if (!screen.classList.contains('is-closing')) return;
-  screen.hidden = true;
-  screen.classList.remove('is-opening', 'is-closing', 'is-revealing');
-  clearSettingsClose();
-  clearSettingsReveal();
-}
-
-function handleSettingsAnimationEnd(event) {
-  const screen = $('settingsScreen');
-  if (event.target === screen) {
-    if (event.animationName === 'settingsScreenEnter') {
-      screen.classList.remove('is-opening');
-    } else if (event.animationName === 'settingsScreenExit') {
-      finishSettingsClose(screen);
-    }
-    return;
-  }
-  if (event.target.classList?.contains('settings-group')
-    && event.animationName === 'settingsGroupReveal'
-    && settingsGroupsRemaining > 0) {
-    settingsGroupsRemaining -= 1;
-    if (settingsGroupsRemaining === 0) {
-      screen.classList.remove('is-revealing');
-      if (settingsRevealTimer) clearTimeout(settingsRevealTimer);
-      settingsRevealTimer = null;
-    }
-  }
-}
+const settingsMotion = createSettingsMotionController({
+  screen: $('settingsScreen'),
+  trigger: $('openSettingsBtn'),
+  reducedMotion: () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
+});
 
 function openSettings() {
-  const screen = $('settingsScreen');
-  const trigger = $('openSettingsBtn');
-  clearSettingsClose();
-  clearSettingsReveal();
-
-  screen.hidden = false;
-  screen.classList.remove('is-opening', 'is-closing', 'is-revealing');
   hydrateControls();
   updatePermissionLabel();
-  screen.scrollTo({ top: 0, behavior: 'auto' });
-
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-
-  // Commit the visible base state before applying the CSS keyframe animation.
-  void screen.offsetWidth;
-  screen.classList.add('is-opening', 'is-revealing');
-  trigger?.classList.add('is-opening');
-
-  settingsGroupsRemaining = screen.querySelectorAll('.settings-group').length;
-  if (!settingsGroupsRemaining) screen.classList.remove('is-revealing');
-  settingsRevealTimer = window.setTimeout(() => {
-    screen.classList.remove('is-revealing');
-    settingsRevealTimer = null;
-    settingsGroupsRemaining = 0;
-  }, 900);
+  $('settingsScreen').scrollTo({ top: 0, behavior: 'auto' });
+  settingsMotion.open();
 }
 
 function closeSettings() {
-  const screen = $('settingsScreen');
-  if (screen.hidden || screen.classList.contains('is-closing')) return;
-
-  clearSettingsReveal();
-  clearSettingsClose();
-
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    screen.hidden = true;
-    screen.classList.remove('is-opening', 'is-closing', 'is-revealing');
-    return;
-  }
-
-  screen.classList.remove('is-opening', 'is-revealing', 'is-closing');
-  void screen.offsetWidth;
-  screen.classList.add('is-closing');
-  settingsCloseTimer = window.setTimeout(() => finishSettingsClose(screen), 520);
+  settingsMotion.close();
 }
-
-$('settingsScreen').addEventListener('animationend', handleSettingsAnimationEnd);
-$('openSettingsBtn')?.addEventListener('animationend', (event) => {
-  if (event.animationName === 'settingsGearTurn') event.currentTarget.classList.remove('is-opening');
-});
 
 window.MetkiMotionDiagnostics = () => {
   const screen = $('settingsScreen');
