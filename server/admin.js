@@ -369,7 +369,7 @@ export async function handleAdminRequest(req, res, dependencies) {
       const existing = await loadProfiles([body.telegramId], supabaseRequest);
       const target = existing.get(String(body.telegramId));
       if (!target) { send(res, 404, { error: 'Пользователь не найден.' }); return true; }
-      if (isOwnerTelegramId(body.telegramId)) { send(res, 409, { error: 'Нельзя изменять срок доступа владельца проекта.' }); return true; }
+      if (isOwnerTelegramId(body.telegramId) || target.is_admin || isAdminTelegramId(body.telegramId)) { send(res, 409, { error: 'Срок доступа владельца и администраторов не изменяется. Сначала снимите административную роль.' }); return true; }
       let accessExpiresAt = null;
       if (body.accessExpiresAt !== null && body.accessExpiresAt !== '') {
         const parsed = new Date(body.accessExpiresAt);
@@ -391,7 +391,7 @@ export async function handleAdminRequest(req, res, dependencies) {
       if (!validTelegramId(body.telegramId) || !['grant', 'revoke'].includes(body.action)) {
         send(res, 400, { error: 'Некорректная команда назначения роли.' }); return true;
       }
-      if (isOwnerTelegramId(body.telegramId)) { send(res, 409, { error: 'Владелец уже имеет максимальные права.' }); return true; }
+      if (isOwnerTelegramId(body.telegramId) || isAdminTelegramId(body.telegramId)) { send(res, 409, { error: 'Владелец и ID из Render ADMIN_TELEGRAM_IDS не изменяются через эту операцию.' }); return true; }
       const existing = await loadProfiles([body.telegramId], supabaseRequest);
       if (!existing.has(String(body.telegramId))) { send(res, 404, { error: 'Пользователь не найден.' }); return true; }
       const makeAdmin = body.action === 'grant';
