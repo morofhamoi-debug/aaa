@@ -152,6 +152,7 @@ function distanceKm(a, b) {
     + Math.cos(rad(a.latitude)) * Math.cos(rad(b.latitude)) * Math.sin(dLon / 2) ** 2;
   return 6371 * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
 }
+let foregroundToastTimer = null;
 function showForegroundNotice(title, body) {
   if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
     try {
@@ -160,7 +161,23 @@ function showForegroundNotice(title, body) {
       return;
     } catch { /* Some Telegram WebViews block the Notification constructor. */ }
   }
-  window.MetkiApp?.showStatus?.(title + ': ' + body);
+  let toast = document.getElementById('metkiForegroundToast');
+  if (!toast) {
+    toast = document.createElement('div');
+    toast.id = 'metkiForegroundToast';
+    toast.className = 'metki-foreground-toast';
+    toast.setAttribute('role', 'status');
+    document.querySelector('.app-shell')?.append(toast);
+  }
+  toast.replaceChildren();
+  const heading = document.createElement('b');
+  heading.textContent = title;
+  const message = document.createElement('span');
+  message.textContent = body;
+  toast.append(heading, message);
+  toast.classList.add('visible');
+  clearTimeout(foregroundToastTimer);
+  foregroundToastTimer = setTimeout(() => toast.classList.remove('visible'), 4200);
 }
 function notifyNearbyMarkers(events) {
   if (!Array.isArray(events) || !events.length) return;
