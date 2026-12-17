@@ -58,3 +58,32 @@ export function getEventMarkerBounds(events) {
 
   return [[minLongitude, minLatitude], [maxLongitude, maxLatitude]];
 }
+
+export function getInitialMapViewport(events, location, userInteracted = false) {
+  if (userInteracted) return null;
+
+  const normalized = normalizeEventMarkers(events);
+  if (normalized.length === 1) {
+    return {
+      kind: 'markers',
+      center: [normalized[0].longitude, normalized[0].latitude],
+      zoom: 14.5
+    };
+  }
+  if (normalized.length > 1) {
+    return {
+      kind: 'markers',
+      bounds: getEventMarkerBounds(normalized),
+      maxZoom: 14.5
+    };
+  }
+
+  const latitude = Number(location?.lat ?? location?.latitude);
+  const longitude = Number(location?.lng ?? location?.longitude);
+  if (Number.isFinite(latitude) && latitude >= -90 && latitude <= 90
+    && Number.isFinite(longitude) && longitude >= -180 && longitude <= 180) {
+    return { kind: 'location', center: [longitude, latitude], zoom: 14.5 };
+  }
+
+  return null;
+}
