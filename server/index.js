@@ -490,7 +490,9 @@ if (req.method === 'POST' && url.pathname === '/api/route') {
           expires_at: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString()
         })
       });
-      return send(res, 201, { event: rows?.[0] });
+      const createdEvent = rows?.[0];
+      if (!createdEvent?.id) throw new Error('Supabase не вернул созданную метку после INSERT.');
+      return send(res, 201, { event: createdEvent });
     } catch (error) { return fail(res, error, 'Не удалось сохранить метку.'); }
   }
 
