@@ -708,3 +708,143 @@ textarea::placeholder{color:var(--muted)}
 @media(prefers-reduced-motion:reduce){
   .profile-settings-entry,.settings-primary,.settings-secondary,.settings-danger-button,.settings-back{transition:none!important}
 }
+
+
+/* Refined motion system for the profile settings screen. */
+.profile-settings-entry{
+  position:relative;
+  isolation:isolate;
+  min-height:68px;
+  overflow:hidden;
+  transform:translate3d(0,0,0);
+  transition:
+    transform 420ms cubic-bezier(.2,.8,.2,1),
+    box-shadow 420ms cubic-bezier(.2,.8,.2,1),
+    border-color 320ms ease,
+    background-color 320ms ease;
+  will-change:transform;
+}
+.profile-settings-entry::after{
+  content:"";
+  position:absolute;
+  inset:0;
+  z-index:-1;
+  background:linear-gradient(112deg,transparent 15%,rgba(255,255,255,.34) 48%,transparent 78%);
+  transform:translate3d(-120%,0,0);
+  transition:transform 850ms cubic-bezier(.22,1,.36,1);
+  pointer-events:none;
+}
+.profile-settings-entry:hover::after{transform:translate3d(120%,0,0)}
+.profile-settings-entry:hover{
+  border-color:color-mix(in srgb,var(--accent) 24%,var(--line));
+  box-shadow:0 8px 24px rgba(20,35,55,.085);
+}
+.profile-settings-entry:active{
+  transform:translate3d(0,1px,0) scale(.985);
+  box-shadow:0 2px 8px rgba(20,35,55,.07);
+}
+.settings-entry-icon{
+  border-radius:14px;
+  transition:background-color 360ms ease,color 360ms ease,transform 650ms cubic-bezier(.2,.8,.2,1);
+}
+.settings-entry-icon svg{
+  width:22px;
+  height:22px;
+  fill:none;
+  stroke:currentColor;
+  stroke-width:1.65;
+  stroke-linecap:round;
+  stroke-linejoin:round;
+  overflow:visible;
+  transition:transform 700ms cubic-bezier(.2,.8,.2,1);
+}
+.profile-settings-entry:hover .settings-entry-icon svg{
+  transform:rotate(45deg);
+}
+.profile-settings-entry:active .settings-entry-icon svg{
+  transform:rotate(90deg) scale(.94);
+}
+.settings-entry-chevron{
+  transition:transform 420ms cubic-bezier(.2,.8,.2,1),color 320ms ease;
+}
+.profile-settings-entry:hover .settings-entry-chevron{
+  transform:translate3d(3px,0,0);
+  color:var(--accent);
+}
+
+/* Use composited transforms and opacity only for the screen transition. */
+.settings-screen{
+  animation:none!important;
+  opacity:1;
+  transform:translate3d(0,0,0);
+  transform-origin:50% 0;
+  transition:
+    opacity 360ms cubic-bezier(.22,1,.36,1),
+    transform 520ms cubic-bezier(.22,1,.36,1);
+  will-change:opacity,transform;
+  backface-visibility:hidden;
+}
+.settings-screen.is-entering{
+  opacity:0;
+  transform:translate3d(0,13px,0) scale(.995);
+  pointer-events:none;
+}
+.settings-screen.is-leaving{
+  opacity:0;
+  transform:translate3d(0,8px,0) scale(.997);
+  pointer-events:none;
+}
+.settings-group{
+  transform:translate3d(0,0,0);
+  backface-visibility:hidden;
+}
+.settings-screen.is-entering .settings-group{
+  animation:settingsGroupReveal 620ms cubic-bezier(.22,1,.36,1) both;
+}
+.settings-screen.is-entering .settings-group:nth-of-type(2){animation-delay:25ms}
+.settings-screen.is-entering .settings-group:nth-of-type(3){animation-delay:55ms}
+.settings-screen.is-entering .settings-group:nth-of-type(4){animation-delay:85ms}
+.settings-screen.is-entering .settings-group:nth-of-type(5){animation-delay:115ms}
+.settings-screen.is-entering .settings-group:nth-of-type(6){animation-delay:145ms}
+@keyframes settingsGroupReveal{
+  from{opacity:0;transform:translate3d(0,12px,0)}
+  to{opacity:1;transform:translate3d(0,0,0)}
+}
+.settings-back,.settings-primary,.settings-secondary,.settings-danger-button,.settings-action-row{
+  transition:
+    transform 360ms cubic-bezier(.2,.8,.2,1),
+    background-color 300ms ease,
+    color 300ms ease,
+    border-color 300ms ease,
+    box-shadow 360ms cubic-bezier(.2,.8,.2,1);
+}
+.settings-back:active,.settings-primary:active,.settings-secondary:active,.settings-danger-button:active{
+  transform:scale(.965);
+}
+.settings-row select,.settings-field input,.settings-feedback select,.settings-switch{
+  transition:
+    background-color 280ms ease,
+    border-color 280ms ease,
+    box-shadow 280ms ease,
+    color 280ms ease;
+}
+.settings-switch::before{
+  transition:transform 360ms cubic-bezier(.22,1,.36,1);
+}
+.settings-screen button,.settings-screen select,.settings-screen input,.settings-screen textarea{
+  -webkit-tap-highlight-color:transparent;
+}
+@media(prefers-reduced-motion:reduce){
+  .profile-settings-entry,.profile-settings-entry::after,.settings-entry-icon,.settings-entry-icon svg,
+  .settings-entry-chevron,.settings-screen,.settings-group,.settings-back,.settings-primary,
+  .settings-secondary,.settings-danger-button,.settings-action-row,.settings-row select,
+  .settings-field input,.settings-feedback select,.settings-switch,.settings-switch::before{
+    animation:none!important;
+    transition:none!important;
+    scroll-behavior:auto!important;
+  }
+  .settings-screen.is-entering,.settings-screen.is-leaving{
+    opacity:1;
+    transform:none;
+  }
+}
