@@ -8,6 +8,7 @@ const state = {
   offsets: { feedback: 0, reports: 0, events: 0, users: 0, chat: 0, audit: 0 },
   pageSize: 40,
   currentUserId: null,
+  currentUser: null,
   toastTimer: null,
 };
 
@@ -37,6 +38,9 @@ const ACTION_LABELS = {
   'user.suspend': 'Пользователь временно ограничен',
   'user.ban': 'Пользователь заблокирован',
   'user.restore': 'Ограничения пользователя сняты',
+  'user.access_updated': 'Изменён срок доступа пользователя',
+  'user.admin_granted': 'Назначен администратор',
+  'user.admin_revoked': 'Сняты права администратора',
   'chat_message.deleted': 'Сообщение удалено',
   'system.settings_updated': 'Изменены настройки приложения',
 };
@@ -108,6 +112,7 @@ function setAuthError(title, message) {
 function setAdminIdentity(admin) {
   $('adminName').textContent = admin.name || 'Администратор';
   $('adminUsername').textContent = admin.username ? '@' + admin.username : 'ID ' + admin.id;
+  state.admin = admin;
   $('adminAvatar').textContent = initials(admin.name);
 }
 function openPage(page) {
@@ -274,40 +279,105 @@ async function loadUsers(reset) {
 }
 function renderUser(user) {
   const name = displayName(user);
-  let status = 'active';
-  if (user.is_blocked) status = 'blocked';
-  else if (user.suspended_until && new Date(user.suspended_until).getTime() > Date.now()) status = 'reviewing';
-  return '<button class="record-card user-row" data-action="user-open" data-id="' + esc(user.telegram_id) + '" style="width:100%;text-align:left"><div class="record-top"><div class="record-author"><span class="mini-avatar">' + esc(initials(name)) + '</span><div class="record-author-copy"><b>' + esc(name) + '</b><small>' + esc(username(user)) + ' · ID ' + esc(user.telegram_id) + '</small></div></div>' + (status === 'active' ? '<span class="pill active">Активен</span>' : '<span class="pill ' + status + '">' + (status === 'blocked' ? 'Заблокирован' : 'Ограничен') + '</span>') + '</div><div class="record-meta" style="margin-top:12px"><span>Метки: ' + esc(user.marker_count) + '</span><span>Сообщения: ' + esc(user.message_count) + '</span><span>Обращения: ' + esc(user.feedback_count) + '</span><span>Регистрация: ' + esc(date(user.created_at)) + '</span></div></button>';
+  const expired = user.access_expires_at && new Date(user.access_expires_at).getTime() <= Date.now();
+  let status = user.is_owner ? 'Владелец' : user.is_admin ? 'Администратор' : user.is_blocked ? 'Заблокирован' : expired ? 'Доступ истёк' : user.suspended_until && new Date(user.suspended_until).getTime() > Date.now() ? 'Ограничен' : 'Активен';
+  const statusClass = user.is_owner || user.is_admin ? 'reviewing' : user.is_blocked || expired ? 'blocked' : 'active';
+  const avatar = user.photo_url
+    ? '<img class="user-avatar-image" src="' + esc(user.photo_url) + '" alt="" referrerpolicy="no-referrer">'
+    : '<span>' + esc(initials(name)) + '</span>';
+  return '<button class="record-card user-row" data-action="user-open" data-id="' + esc(user.telegram_id) + '" style="width:100%;text-align:left"><span class="user-row-avatar">' + avatar + '</span><span class="user-row-copy"><b>' + esc(name) + '</b><small>' + esc(user.username ? '@' + user.username : 'ID ' + user.telegram_id) + '</small></span><span class="user-row-status"><span class="pill ' + statusClass + '">' + esc(status) + '</span><span class="user-row-chevron">›</span></span></button>';
 }
 
+function localDateTimeValue(value) {
+  if (!value) return '';
+  const dateValue = new Date(value);
+  if (Number.isNaN(dateValue.getTime())) return '';
+  const local = new Date(dateValue.getTime() - dateValue.getTimezoneOffset() * 60000);
+  return local.toISOString().slice(0, 16);
+}
 async function openUserDetail(id) {
   state.currentUserId = id;
   const detail = await api('/api/admin/users/detail', { telegramId: id });
   const p = detail.profile;
+  state.currentUser = p;
   const name = displayName(p);
-  const active = !p.is_blocked && !(p.suspended_until && new Date(p.suspended_until).getTime() > Date.now());
+  const isOwner = p.is_owner === true;
+  const isAdmin = p.is_admin === true || isOwner;
+  const expired = p.access_expires_at && new Date(p.access_expires_at).getTime() <= Date.now();
+  const active = !p.is_blocked && !expired && !(p.suspended_until && new Date(p.suspended_until).getTime() > Date.now());
   const markerRows = (detail.events || []).slice(0, 8).map((item) => '<div class="detail-line"><span>' + esc(date(item.created_at)) + '</span><span>' + esc(item.description.slice(0, 100)) + ' · ' + esc(STATUS_LABELS[item.status] || item.status) + '</span></div>').join('') || '<p class="muted">Метки отсутствуют.</p>';
   const messageRows = (detail.messages || []).slice(0, 8).map((item) => '<div class="detail-line"><span>' + esc(date(item.created_at)) + '</span><span>' + esc(item.deleted_at ? 'Сообщение удалено' : item.message.slice(0, 100)) + '</span></div>').join('') || '<p class="muted">Сообщений нет.</p>';
   const moderationRows = (detail.moderation || []).map((item) => '<div class="detail-line"><span>' + esc(date(item.created_at)) + '</span><span>' + esc(item.action) + ': ' + esc(item.reason) + '</span></div>').join('') || '<p class="muted">История модерации пуста.</p>';
+  const accessLabel = isOwner ? 'Бессрочно (владелец)' : !p.access_expires_at ? 'Навсегда' : expired ? 'Истёк ' + date(p.access_expires_at) : 'До ' + date(p.access_expires_at);
+  const roleLabel = isOwner ? 'Владелец проекта' : isAdmin ? 'Администратор' : 'Пользователь';
   $('dialogTitle').textContent = name;
   $('dialogBody').innerHTML =
     '<section class="dialog-section"><h3>Профиль пользователя</h3>' +
       '<div class="detail-line"><span>Telegram</span><span>' + esc(username(p)) + '</span></div>' +
       '<div class="detail-line"><span>ID</span><span>' + esc(p.telegram_id) + '</span></div>' +
+      '<div class="detail-line"><span>Роль</span><span>' + esc(roleLabel) + '</span></div>' +
+      '<div class="detail-line"><span>Доступ</span><span>' + esc(accessLabel) + '</span></div>' +
       '<div class="detail-line"><span>Зарегистрирован</span><span>' + esc(date(p.created_at)) + '</span></div>' +
-      '<div class="detail-line"><span>Статус</span><span>' + (active ? 'Активен' : p.is_blocked ? 'Заблокирован' : 'Временное ограничение до ' + esc(date(p.suspended_until))) + '</span></div>' +
+      '<div class="detail-line"><span>Статус</span><span>' + (active ? 'Активен' : p.is_blocked ? 'Заблокирован' : expired ? 'Срок доступа истёк' : 'Временное ограничение до ' + esc(date(p.suspended_until))) + '</span></div>' +
       (p.moderation_note ? '<div class="detail-line"><span>Причина</span><span>' + esc(p.moderation_note) + '</span></div>' : '') +
     '</section>' +
+    '<section class="dialog-section"><h3>Управление доступом к приложению</h3>' +
+      (isOwner ? '<p class="muted">У владельца проекта бессрочный доступ. Изменять его нельзя.</p>' : isAdmin ? '<p class="muted">Администраторы имеют постоянный доступ. Чтобы ограничить доступ, сначала снимите административную роль.</p>' :
+        '<form class="dialog-form" id="accessForm"><label for="accessExpiresAt">Доступ до (оставьте пустым для «Навсегда»)</label><input id="accessExpiresAt" type="datetime-local" value="' + esc(localDateTimeValue(p.access_expires_at)) + '"><button class="button primary" type="submit">Сохранить срок доступа</button></form>') +
+    '</section>' +
+    (state.admin?.isOwner && !isOwner && !p.is_env_admin ? '<section class="dialog-section"><h3>Права администратора</h3><form class="dialog-form" id="roleForm"><p class="muted">' + (isAdmin ? 'Пользователь сейчас имеет права администратора.' : 'Назначить этому пользователю права администратора.') + '</p><button class="button ' + (isAdmin ? 'secondary' : 'primary') + '" type="submit">' + (isAdmin ? 'Снять права администратора' : 'Сделать администратором') + '</button></form></section>' : '') +
     '<section class="dialog-section"><h3>Последние метки</h3>' + markerRows + '</section>' +
     '<section class="dialog-section"><h3>Последние сообщения</h3>' + messageRows + '</section>' +
     '<section class="dialog-section"><h3>История модерации</h3>' + moderationRows + '</section>' +
-    '<form class="dialog-form" id="moderationForm">' +
-      '<h3>Действие модерации</h3>' +
-      '<label for="moderationAction">Операция</label><select id="moderationAction"><option value="warn">Предупреждение</option><option value="suspend">Временное ограничение</option><option value="ban">Блокировка</option><option value="restore">Снять ограничения</option></select>' +
-      '<div class="dialog-form-row"><div><label for="moderationHours">Срок, часов</label><input id="moderationHours" type="number" min="1" max="720" value="24"></div><div><label for="moderationReason">Причина</label><input id="moderationReason" maxlength="500" placeholder="Обязательна для санкции"></div></div>' +
-      '<button class="button primary" type="submit">Применить действие</button>' +
-    '</form>';
+    (isOwner || isAdmin ? '<p class="muted">Для владельца и администратора пользовательские санкции недоступны.</p>' :
+      '<form class="dialog-form" id="moderationForm">' +
+        '<h3>Действие модерации</h3>' +
+        '<label for="moderationAction">Операция</label><select id="moderationAction"><option value="warn">Предупреждение</option><option value="suspend">Временное ограничение</option><option value="ban">Блокировка</option><option value="restore">Снять ограничения</option></select>' +
+        '<div class="dialog-form-row"><div><label for="moderationHours">Срок, часов</label><input id="moderationHours" type="number" min="1" max="720" value="24"></div><div><label for="moderationReason">Причина</label><input id="moderationReason" maxlength="500" placeholder="Обязательна для санкции"></div></div>' +
+        '<button class="button primary" type="submit">Применить действие</button>' +
+      '</form>');
   $('detailDialog').showModal();
+}
+async function submitAccess(event) {
+  event.preventDefault();
+  const value = $('accessExpiresAt').value;
+  const accessExpiresAt = value ? new Date(value).toISOString() : null;
+  if (accessExpiresAt && new Date(accessExpiresAt).getTime() <= Date.now()) {
+    return showToast('Дата окончания доступа должна быть в будущем.', 'error');
+  }
+  const button = $('accessForm').querySelector('button[type="submit"]');
+  setBusy(button, true);
+  try {
+    await api('/api/admin/users/access', { telegramId: state.currentUserId, accessExpiresAt });
+    showToast(accessExpiresAt ? 'Срок доступа обновлён.' : 'Выдан бессрочный доступ.');
+    await openUserDetail(state.currentUserId);
+    await loadUsers(true);
+  } catch (error) { showToast(error.message, 'error'); }
+  finally { if (button.isConnected) setBusy(button, false); }
+}
+async function submitRole(event) {
+  event.preventDefault();
+  if (!state.admin?.isOwner || !state.currentUser) return;
+  const target = state.currentUser;
+  const name = displayName(target);
+  const handle = target.username ? '@' + target.username : 'Telegram ID ' + target.telegram_id;
+  const action = target.is_admin ? 'revoke' : 'grant';
+  if (action === 'grant') {
+    if (!window.confirm('Вы уверены, что хотите назначить ' + name + ' администратором?')) return;
+    if (!window.confirm('Вы ТОЧНО хотите сделать пользователя ' + name + ' (' + handle + ') администратором? Он получит доступ к административной панели и управлению приложением.')) return;
+  } else {
+    if (!window.confirm('Снять права администратора у ' + name + ' (' + handle + ')?')) return;
+    if (!window.confirm('Подтвердите ещё раз: вы точно хотите лишить ' + name + ' (' + handle + ') прав администратора?')) return;
+  }
+  const button = $('roleForm').querySelector('button[type="submit"]');
+  setBusy(button, true);
+  try {
+    await api('/api/admin/users/role', { telegramId: state.currentUserId, action });
+    showToast(action === 'grant' ? 'Пользователь назначен администратором.' : 'Права администратора сняты.');
+    await openUserDetail(state.currentUserId);
+    await loadUsers(true);
+  } catch (error) { showToast(error.message, 'error'); }
+  finally { if (button.isConnected) setBusy(button, false); }
 }
 async function submitModeration(event) {
   event.preventDefault();
@@ -443,6 +513,8 @@ $('detailDialog').addEventListener('click', (event) => {
 });
 $('dialogBody').addEventListener('submit', (event) => {
   if (event.target.id === 'moderationForm') submitModeration(event);
+  else if (event.target.id === 'accessForm') submitAccess(event);
+  else if (event.target.id === 'roleForm') submitRole(event);
 });
 $('dialogBody').addEventListener('change', (event) => {
   if (event.target.id === 'moderationAction') {

@@ -3,12 +3,19 @@ import assert from 'node:assert/strict';
 import {
   handleAdminRequest,
   isAdminTelegramId,
+  isOwnerTelegramId,
   parseAdminTelegramIds,
   sanitizeMetkiAdminSettings,
 } from './admin.js';
 
 test('admin allowlist parses numeric Telegram IDs, removes duplicates and ignores invalid tokens', () => {
   assert.deepEqual(parseAdminTelegramIds('123, 456;123\nabc -1 0'), ['123', '456', '0']);
+});
+
+test('the first ID in ADMIN_TELEGRAM_IDS is the immutable project owner', () => {
+  assert.equal(isOwnerTelegramId('123', '123,456'), true);
+  assert.equal(isOwnerTelegramId('456', '123,456'), false);
+  assert.equal(isOwnerTelegramId('123', ''), false);
 });
 
 test('admin allowlist compares the complete Telegram ID, not a prefix', () => {
@@ -58,7 +65,7 @@ test('every admin API request denies a Telegram account outside the server allow
         res.writeHead(status);
         res.end(JSON.stringify(body));
       },
-      supabaseRequest: async () => { throw new Error('Database must not be accessed for denied requests'); },
+      supabaseRequest: async () => [],
       fail(_res, error) { throw error; },
     });
     assert.equal(response.status, 403);

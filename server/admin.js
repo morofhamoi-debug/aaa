@@ -6,11 +6,16 @@ const DEFAULT_SETTINGS = Object.freeze({
   announcement: '',
 });
 
-const PROFILE_COLUMNS = 'telegram_id,username,first_name,last_name,display_name,photo_url,created_at,is_blocked,suspended_until,moderation_note';
+const PROFILE_COLUMNS = 'telegram_id,username,first_name,last_name,display_name,photo_url,created_at,is_blocked,suspended_until,moderation_note,is_admin,access_expires_at';
 const EVENT_COLUMNS = 'id,author_telegram_id,description,latitude,longitude,created_at,expires_at,status';
 
 export function parseAdminTelegramIds(value = process.env.ADMIN_TELEGRAM_IDS) {
   return [...new Set(String(value || '').split(/[,\s;]+/).map((part) => part.trim()).filter((part) => /^\d{1,20}$/.test(part)))];
+}
+
+export function isOwnerTelegramId(telegramId, value = process.env.ADMIN_TELEGRAM_IDS) {
+  const id = String(telegramId ?? '').trim();
+  return /^\d{1,20}$/.test(id) && parseAdminTelegramIds(value)[0] === id;
 }
 
 export function isAdminTelegramId(telegramId, value = process.env.ADMIN_TELEGRAM_IDS) {
@@ -36,16 +41,19 @@ export async function getMetkiSystemSettings(supabaseRequest) {
 
 export async function getMetkiUserRestriction(telegramId, supabaseRequest) {
   const rows = await supabaseRequest(
-    'metki_profiles?select=is_blocked,suspended_until,moderation_note&telegram_id=eq.' + encodeURIComponent(telegramId) + '&limit=1'
+    'metki_profiles?select=is_blocked,suspended_until,moderation_note,is_admin,access_expires_at&telegram_id=eq.' + encodeURIComponent(telegramId) + '&limit=1'
   );
   const profile = rows?.[0];
-  if (!profile) return null;
+  if (!profile || profile.is_admin || isAdminTelegramId(telegramId)) return null;
   if (profile.is_blocked) {
     return { code: 'account_blocked', message: profile.moderation_note || 'Возможности аккаунта временно ограничены администрацией.' };
   }
   if (profile.suspended_until && new Date(profile.suspended_until).getTime() > Date.now()) {
     const until = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(profile.suspended_until));
     return { code: 'account_suspended', message: 'Действие аккаунта ограничено до ' + until + '. ' + (profile.moderation_note || '') };
+  }
+  if (profile.access_expires_at && new Date(profile.access_expires_at).getTime() <= Date.now()) {
+    return { code: 'access_expired', message: 'Срок доступа к приложению истёк. Обратитесь к администрации для продления доступа.' };
   }
   return null;
 }
@@ -176,6 +184,8 @@ async function listUsers(url, supabaseRequest) {
   const feedbackCounts = countBy(feedback);
   return (users || []).map((user) => ({
     ...user,
+    is_owner: isOwnerTelegramId(user.telegram_id),
+    is_admin: user.is_admin === true || isAdminTelegramId(user.telegram_id),
     marker_count: eventCounts.get(String(user.telegram_id)) || 0,
     message_count: messageCounts.get(String(user.telegram_id)) || 0,
     feedback_count: feedbackCounts.get(String(user.telegram_id)) || 0,
@@ -192,6 +202,9 @@ async function userDetail(telegramId, supabaseRequest) {
     supabaseRequest('metki_feedback?select=id,kind,status,message,created_at&author_telegram_id=eq.' + encodeURIComponent(telegramId) + '&order=created_at.desc&limit=20'),
     supabaseRequest('metki_user_moderation?select=id,action,reason,expires_at,created_at,actor_telegram_id&telegram_id=eq.' + encodeURIComponent(telegramId) + '&order=created_at.desc&limit=30'),
   ]);
+  profile.is_owner = isOwnerTelegramId(telegramId);
+  profile.is_env_admin = isAdminTelegramId(telegramId);
+  profile.is_admin = profile.is_admin === true || profile.is_env_admin;
   return { profile, events: events || [], messages: messages || [], feedback: feedback || [], moderation: moderation || [] };
 }
 
@@ -214,7 +227,16 @@ export async function handleAdminRequest(req, res, dependencies) {
   try {
     const body = await readJson(req, 32000);
     const admin = authenticate(body.initData);
-    if (!admin || !isAdminTelegramId(admin.id)) {
+    if (!admin) {
+      send(res, 403, { error: 'Доступ к административной панели запрещён.' });
+      return true;
+    }
+    const adminProfileRows = isAdminTelegramId(admin.id)
+      ? []
+      : await supabaseRequest('metki_profiles?select=is_admin&telegram_id=eq.' + encodeURIComponent(admin.id) + '&limit=1');
+    const isOwner = isOwnerTelegramId(admin.id);
+    const isAdmin = isOwner || isAdminTelegramId(admin.id) || adminProfileRows?.[0]?.is_admin === true;
+    if (!isAdmin) {
       send(res, 403, { error: 'Доступ к административной панели запрещён.' });
       return true;
     }
@@ -227,7 +249,7 @@ export async function handleAdminRequest(req, res, dependencies) {
     if (path === '/api/admin/session') {
       const settings = await getMetkiSystemSettings(supabaseRequest);
       send(res, 200, {
-        admin: { id: String(admin.id), name: actorName(admin), username: admin.username || '' },
+        admin: { id: String(admin.id), name: actorName(admin), username: admin.username || '', isOwner },
         settings,
         sections: ['overview', 'feedback', 'reports', 'events', 'users', 'chat', 'system', 'audit'],
       });
@@ -342,11 +364,47 @@ export async function handleAdminRequest(req, res, dependencies) {
       send(res, 200, detail); return true;
     }
 
+    if (path === '/api/admin/users/access') {
+      if (!validTelegramId(body.telegramId)) { send(res, 400, { error: 'Некорректный Telegram ID.' }); return true; }
+      const existing = await loadProfiles([body.telegramId], supabaseRequest);
+      const target = existing.get(String(body.telegramId));
+      if (!target) { send(res, 404, { error: 'Пользователь не найден.' }); return true; }
+      if (isOwnerTelegramId(body.telegramId) || target.is_admin || isAdminTelegramId(body.telegramId)) { send(res, 409, { error: 'Срок доступа владельца и администраторов не изменяется. Сначала снимите административную роль.' }); return true; }
+      let accessExpiresAt = null;
+      if (body.accessExpiresAt !== null && body.accessExpiresAt !== '') {
+        const parsed = new Date(body.accessExpiresAt);
+        if (Number.isNaN(parsed.getTime()) || parsed.getTime() <= Date.now()) {
+          send(res, 400, { error: 'Укажите корректную дату окончания доступа в будущем или выберите «Навсегда».' }); return true;
+        }
+        accessExpiresAt = parsed.toISOString();
+      }
+      const rows = await supabaseRequest('metki_profiles?telegram_id=eq.' + encodeURIComponent(body.telegramId), {
+        method: 'PATCH', headers: { prefer: 'return=representation' },
+        body: JSON.stringify({ access_expires_at: accessExpiresAt, updated_at: nowIso() }),
+      });
+      await audit(supabaseRequest, admin, 'user.access_updated', 'user', body.telegramId, { accessExpiresAt });
+      send(res, 200, { updated: true, accessExpiresAt: rows?.[0]?.access_expires_at ?? null }); return true;
+    }
+
+    if (path === '/api/admin/users/role') {
+      if (!isOwner) { send(res, 403, { error: 'Назначать администраторов может только владелец проекта.' }); return true; }
+      if (!validTelegramId(body.telegramId) || !['grant', 'revoke'].includes(body.action)) {
+        send(res, 400, { error: 'Некорректная команда назначения роли.' }); return true;
+      }
+      if (isOwnerTelegramId(body.telegramId) || isAdminTelegramId(body.telegramId)) { send(res, 409, { error: 'Владелец и ID из Render ADMIN_TELEGRAM_IDS не изменяются через эту операцию.' }); return true; }
+      const existing = await loadProfiles([body.telegramId], supabaseRequest);
+      if (!existing.has(String(body.telegramId))) { send(res, 404, { error: 'Пользователь не найден.' }); return true; }
+      const makeAdmin = body.action === 'grant';
+      await supabaseRequest('metki_profiles?telegram_id=eq.' + encodeURIComponent(body.telegramId), {
+        method: 'PATCH', headers: { prefer: 'return=minimal' },
+        body: JSON.stringify({ is_admin: makeAdmin, updated_at: nowIso() }),
+      });
+      await audit(supabaseRequest, admin, makeAdmin ? 'user.admin_granted' : 'user.admin_revoked', 'user', body.telegramId, {});
+      send(res, 200, { updated: true, isAdmin: makeAdmin }); return true;
+    }
+
     if (path === '/api/admin/users/moderate') {
       if (!validTelegramId(body.telegramId)) { send(res, 400, { error: 'Некорректный Telegram ID.' }); return true; }
-      if (String(body.telegramId) === String(admin.id) || isAdminTelegramId(body.telegramId)) {
-        send(res, 409, { error: 'Нельзя применять пользовательскую модерацию к администратору.' }); return true;
-      }
       const action = body.action;
       if (!['warn', 'suspend', 'ban', 'restore'].includes(action)) {
         send(res, 400, { error: 'Недопустимое действие модерации.' }); return true;
@@ -356,7 +414,11 @@ export async function handleAdminRequest(req, res, dependencies) {
         send(res, 400, { error: 'Укажите причину длиной не менее 3 символов.' }); return true;
       }
       const existing = await loadProfiles([body.telegramId], supabaseRequest);
-      if (!existing.has(String(body.telegramId))) { send(res, 404, { error: 'Пользователь не найден.' }); return true; }
+      const targetProfile = existing.get(String(body.telegramId));
+      if (!targetProfile) { send(res, 404, { error: 'Пользователь не найден.' }); return true; }
+      if (String(body.telegramId) === String(admin.id) || isOwnerTelegramId(body.telegramId) || isAdminTelegramId(body.telegramId) || targetProfile.is_admin) {
+        send(res, 409, { error: 'Нельзя применять пользовательскую модерацию к владельцу или администратору.' }); return true;
+      }
       const hours = clampInt(body.hours, 24, 1, 720);
       const expiresAt = action === 'suspend' ? new Date(Date.now() + hours * 3600000).toISOString() : null;
       if (action !== 'warn') {
