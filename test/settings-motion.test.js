@@ -4,10 +4,11 @@ import { readFile } from 'node:fs/promises';
 import { createSettingsMotionController } from '../public/settings-motion.js';
 
 const read = (path) => readFile(new URL('../' + path, import.meta.url), 'utf8');
-const [html, css, settingsJs] = await Promise.all([
+const [html, css, settingsJs, motionJs] = await Promise.all([
   read('public/index.html'),
   read('public/styles.css'),
-  read('public/settings.js')
+  read('public/settings.js'),
+  read('public/settings-motion.js')
 ]);
 
 test('the live HTML and settings entry point load the canonical assets', () => {
@@ -32,10 +33,11 @@ test('settings screen has one base rule and one hidden rule', () => {
 test('JavaScript and CSS use the same animation state names', () => {
   for (const name of ['is-opening', 'is-closing', 'is-revealing']) {
     assert.ok(css.includes('.settings-screen.' + name), 'missing CSS state ' + name);
-    assert.ok(settingsJs.includes("'" + name + "'"), 'missing JS state ' + name);
+    assert.ok(motionJs.includes("'" + name + "'"), 'missing controller state ' + name);
   }
   for (const name of ['settingsScreenEnter', 'settingsScreenExit', 'settingsGroupReveal']) {
     assert.ok(css.includes('@keyframes ' + name), 'missing keyframes ' + name);
+    assert.ok(motionJs.includes("'" + name + "'"), 'missing controller animation ' + name);
   }
   assert.ok(css.includes('@keyframes settingsGearTurn'));
   assert.ok(css.includes('.profile-settings-entry.is-opening .settings-entry-icon svg'));
@@ -43,7 +45,7 @@ test('JavaScript and CSS use the same animation state names', () => {
 });
 
 test('legacy transition lifecycle is removed and reduced motion remains supported', () => {
-  assert.doesNotMatch(settingsJs, /transitionend|is-entering|is-leaving/);
+  assert.doesNotMatch(settingsJs + motionJs, /transitionend|is-entering|is-leaving/);
   assert.match(settingsJs, /prefers-reduced-motion: reduce/);
   assert.match(css, /@media\s*\(prefers-reduced-motion:\s*reduce\)/);
 });
