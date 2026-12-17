@@ -985,14 +985,14 @@ try {
     if (nextStyle !== activeMapStyleUrl) {
       activeMapStyleUrl = nextStyle;
       state.map.setStyle(nextStyle);
+      state.map.once('style.load', () => {
+        state.map.jumpTo({ center, zoom, bearing, pitch });
+        if (state.route) {
+          ensureRouteLayers();
+          fitActiveRoute();
+        }
+      });
     }
-    state.map.once('style.load', () => {
-      state.map.jumpTo({ center, zoom, bearing, pitch });
-      if (state.route) {
-        ensureRouteLayers();
-        fitActiveRoute();
-      }
-    });
   });
   state.map.on('error', () => showStatus('Не удалось загрузить часть карты'));
 } catch {
