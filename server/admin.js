@@ -133,7 +133,11 @@ async function listEvents(url, supabaseRequest) {
   const params = new URLSearchParams({ select: EVENT_COLUMNS, order: 'created_at.desc', limit: String(paging.limit), offset: String(paging.offset) });
   const status = url.searchParams.get('status');
   const search = safeSearch(url.searchParams.get('q'));
-  if (['active', 'hidden', 'expired'].includes(status)) params.set('status', 'eq.' + status);
+  if (status === 'expired') params.set('expires_at', 'lte.' + new Date().toISOString());
+  else if (status === 'active') {
+    params.set('status', 'eq.active');
+    params.set('expires_at', 'gt.' + new Date().toISOString());
+  } else if (status === 'hidden') params.set('status', 'eq.hidden');
   if (search) {
     if (validUuid(search)) params.set('id', 'eq.' + search);
     else params.set('or', '(description.ilike.*' + search + '*)');

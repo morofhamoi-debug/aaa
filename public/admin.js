@@ -252,12 +252,14 @@ async function loadEvents(reset) {
 }
 function renderEvent(item) {
   const name = displayName(item.author);
-  const canRestore = item.status !== 'active' && new Date(item.expires_at).getTime() > Date.now();
-  const action = item.status === 'active'
+  const expired = new Date(item.expires_at).getTime() <= Date.now();
+  const status = expired ? 'expired' : item.status;
+  const canRestore = status !== 'active' && !expired;
+  const action = status === 'active'
     ? '<button class="small-button danger" data-action="event-hide" data-id="' + esc(item.id) + '">Скрыть</button>'
     : canRestore ? '<button class="small-button good" data-action="event-restore" data-id="' + esc(item.id) + '">Восстановить</button>' : '';
   const mapUrl = 'https://www.openstreetmap.org/?mlat=' + encodeURIComponent(item.latitude) + '&mlon=' + encodeURIComponent(item.longitude) + '#map=16/' + encodeURIComponent(item.latitude) + '/' + encodeURIComponent(item.longitude);
-  return '<article class="record-card"><div class="record-top"><div><h3 class="record-title">' + esc(item.description.slice(0, 110)) + '</h3><div class="record-meta"><span>Автор: ' + esc(name) + '</span><span>ID ' + esc(item.author_telegram_id) + '</span><span>' + esc(date(item.created_at)) + '</span></div></div>' + pill(item.status) + '</div><div class="record-meta" style="margin-top:10px"><span>ID метки: ' + esc(item.id) + '</span><span>Координаты: ' + esc(Number(item.latitude).toFixed(5)) + ', ' + esc(Number(item.longitude).toFixed(5)) + '</span><span>До: ' + esc(date(item.expires_at)) + '</span></div><p class="record-text">' + esc(item.description) + '</p><div class="record-actions"><a class="small-button" href="' + esc(mapUrl) + '" target="_blank" rel="noopener noreferrer">Открыть на карте ↗</a>' + action + '</div></article>';
+  return '<article class="record-card"><div class="record-top"><div><h3 class="record-title">' + esc(item.description.slice(0, 110)) + '</h3><div class="record-meta"><span>Автор: ' + esc(name) + '</span><span>ID ' + esc(item.author_telegram_id) + '</span><span>' + esc(date(item.created_at)) + '</span></div></div>' + pill(status) + '</div><div class="record-meta" style="margin-top:10px"><span>ID метки: ' + esc(item.id) + '</span><span>Координаты: ' + esc(Number(item.latitude).toFixed(5)) + ', ' + esc(Number(item.longitude).toFixed(5)) + '</span><span>До: ' + esc(date(item.expires_at)) + '</span></div><p class="record-text">' + esc(item.description) + '</p><div class="record-actions"><a class="small-button" href="' + esc(mapUrl) + '" target="_blank" rel="noopener noreferrer">Открыть на карте ↗</a>' + action + '</div></article>';
 }
 
 async function loadUsers(reset) {

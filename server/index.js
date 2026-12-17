@@ -133,6 +133,8 @@ const server = http.createServer(async (req, res) => {
       const body = await readJson(req, 8000);
       const user = authenticate(body.initData);
       if (!user) return send(res, 401, { error: 'Подтвердите вход через Telegram.' });
+      const restriction = await getMetkiUserRestriction(user.id, supabaseRequest);
+      if (restriction) return send(res, 403, { error: restriction.message, code: restriction.code });
       if (!isUuid(body.eventId)) return send(res, 400, { error: 'Некорректная метка.' });
       const deleted = await supabaseRequest(
         'metki_events?id=eq.' + encodeURIComponent(body.eventId)
@@ -415,6 +417,8 @@ if (req.method === 'POST' && url.pathname === '/api/route') {
       const body = await readJson(req, 8000);
       const user = authenticate(body.initData);
       if (!user) return send(res, 401, { error: 'Подтвердите аккаунт через Telegram.' });
+      const restriction = await getMetkiUserRestriction(user.id, supabaseRequest);
+      if (restriction) return send(res, 403, { error: 'Сначала обратитесь к администрации для снятия действующего ограничения. Удаление профиля не может обходить санкцию.', code: restriction.code });
       if (body.confirmation !== 'DELETE') return send(res, 400, { error: 'Подтверждение удаления не пройдено.' });
       const rows = await supabaseRequest(
         'metki_profiles?telegram_id=eq.' + encodeURIComponent(user.id),
