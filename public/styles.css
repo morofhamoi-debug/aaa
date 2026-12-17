@@ -564,7 +564,7 @@ textarea::placeholder{color:var(--muted)}
   position:absolute;z-index:12;inset:0;overflow:auto;overscroll-behavior:contain;
   padding:calc(12px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom));
   background:var(--app-bg);color:var(--text);-webkit-overflow-scrolling:touch;
-  scrollbar-width:thin;scrollbar-color:var(--line) transparent;
+  scrollbar-width:thin;scrollbar-color:var(--line) transparent;overscroll-behavior-y:contain;
   transform-origin:50% 0;
   backface-visibility:hidden;
 }
@@ -677,7 +677,6 @@ textarea::placeholder{color:var(--muted)}
   outline:2px solid var(--accent);
   outline-offset:3px;
 }
-.settings-screen{overscroll-behavior-y:contain}
 .settings-row select,.settings-field input,.settings-feedback select,.settings-feedback textarea{
   min-width:0;
 }
