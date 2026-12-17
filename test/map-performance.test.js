@@ -1,0 +1,105 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { attachAdaptiveMapPerformance } from '../public/map-performance.js';
+
+class FakeMap {
+  constructor() {
+    this.listeners = new Map();
+    this.pixelRatio = 3;
+    this.pixelRatioChanges = [];
+  }
+  on(name, callback) {
+    if (!this.listeners.has(name)) this.listeners.set(name, new Set());
+    this.listeners.get(name).add(callback);
+  }
+  off(name, callback) {
+    this.listeners.get(name)?.delete(callback);
+  }
+  emit(name) {
+    for (const callback of this.listeners.get(name) || []) callback({});
+  }
+  getPixelRatio() { return this.pixelRatio; }
+  setPixelRatio(value) {
+    this.pixelRatio = value;
+    this.pixelRatioChanges.push(value);
+  }
+}
+
+function createFrameHarness(refreshInterval = 1000 / 120) {
+  let now = 0;
+  const queue = [];
+  const windowRef = {
+    devicePixelRatio: 3,
+    requestAnimationFrame(callback) {
+      queue.push(callback);
+      return queue.length;
+    }
+  };
+  const documentRef = {
+    visibilityState: 'visible',
+    addEventListener() {},
+    removeEventListener() {}
+  };
+  const performanceRef = { now: () => now };
+
+  function flushRefreshProbe() {
+    let timestamp = 0;
+    for (let i = 0; i < 30; i += 1) {
+      const callback = queue.shift();
+      assert.equal(typeof callback, 'function', 'refresh probe should schedule the next frame');
+      timestamp += refreshInterval;
+      callback(timestamp);
+    }
+  }
+
+  function renderAt(timestamp) {
+    now = timestamp;
+  }
+
+  return { windowRef, documentRef, performanceRef, flushRefreshProbe, renderAt };
+}
+
+test('adaptive map quality lowers pixel ratio only after sustained missed frames', () => {
+  const map = new FakeMap();
+  const harness = createFrameHarness(1000 / 120);
+  attachAdaptiveMapPerformance(map, harness);
+  harness.flushRefreshProbe();
+
+  map.emit('movestart');
+  for (let i = 0; i < 14; i += 1) {
+    harness.renderAt(i * (1000 / 60));
+    map.emit('render');
+  }
+  map.emit('moveend');
+
+  assert.ok(map.pixelRatio < 3, 'sustained 60 Hz rendering on a 120 Hz cadence should lower GPU pixel load');
+  assert.equal(map.pixelRatioChanges.length, 1);
+});
+
+test('adaptive map quality does not lower resolution when render cadence matches display cadence', () => {
+  const map = new FakeMap();
+  const harness = createFrameHarness(1000 / 60);
+  attachAdaptiveMapPerformance(map, harness);
+  harness.flushRefreshProbe();
+
+  map.emit('movestart');
+  for (let i = 0; i < 14; i += 1) {
+    harness.renderAt(i * (1000 / 60));
+    map.emit('render');
+  }
+  map.emit('moveend');
+
+  assert.equal(map.pixelRatio, 3);
+  assert.equal(map.pixelRatioChanges.length, 0);
+});
+
+test('adaptive map quality removes listeners when disposed', () => {
+  const map = new FakeMap();
+  const harness = createFrameHarness();
+  const dispose = attachAdaptiveMapPerformance(map, harness);
+  dispose();
+
+  assert.equal(map.listeners.get('movestart').size, 0);
+  assert.equal(map.listeners.get('render').size, 0);
+  assert.equal(map.listeners.get('moveend').size, 0);
+});
