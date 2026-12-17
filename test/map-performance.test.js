@@ -63,6 +63,7 @@ test('adaptive map quality lowers pixel ratio only after sustained missed frames
   const map = new FakeMap();
   const harness = createFrameHarness(1000 / 120);
   attachAdaptiveMapPerformance(map, harness);
+  map.emit('idle');
   harness.flushRefreshProbe();
 
   map.emit('movestart');
@@ -102,6 +103,7 @@ test('adaptive map quality removes listeners when disposed', () => {
   assert.equal(map.listeners.get('movestart').size, 0);
   assert.equal(map.listeners.get('render').size, 0);
   assert.equal(map.listeners.get('moveend').size, 0);
+  assert.equal(map.listeners.get('idle').size, 0);
 });
 
 import { readFile } from 'node:fs/promises';
@@ -122,4 +124,18 @@ test('map performance uses the browser frame scheduler and MapLibre pixel-ratio 
   assert.match(performanceModule, /map\.on\('render'/);
   assert.match(performanceModule, /map\.setPixelRatio/);
   assert.doesNotMatch(performanceModule, /setInterval/);
+});
+
+test('refresh cadence is sampled only after MapLibre reaches idle', () => {
+  const map = new FakeMap();
+  const harness = createFrameHarness(1000 / 120);
+  attachAdaptiveMapPerformance(map, harness);
+  assert.equal(harness.flushRefreshProbe, undefined); // probe has not been scheduled yet
+  map.emit('idle');
+  harness.flushRefreshProbe();
+});
+
+test('mobile map starts at a bounded pixel ratio instead of full high-DPI density', async () => {
+  const app = await readFile(new URL('../public/app.js', import.meta.url), 'utf8');
+  assert.match(app, /pixelRatio: Math\.min\(Math\.max\(1, Number\(window\.devicePixelRatio\) \|\| 1\), 2\)/);
 });
