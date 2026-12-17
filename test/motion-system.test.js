@@ -3,10 +3,11 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
 const read = (path) => readFile(new URL('../' + path, import.meta.url), 'utf8');
-const [css, app, html] = await Promise.all([
+const [css, app, html, settings] = await Promise.all([
   read('public/styles.css'),
   read('public/app.js'),
-  read('public/index.html')
+  read('public/index.html'),
+  read('public/settings.js')
 ]);
 
 test('shared motion tokens and composited transitions are present', () => {
@@ -16,6 +17,8 @@ test('shared motion tokens and composited transitions are present', () => {
   assert.match(css, /@keyframes metkiViewEnter/);
   assert.match(css, /@keyframes metkiPanelEnter/);
   assert.match(css, /@keyframes metkiMessageEnter/);
+  assert.match(css, /@keyframes metkiDialogExit/);
+  assert.match(settings, /function closeAnimatedDialog\\(dialog\\)/);
   assert.match(css, /prefers-reduced-motion:\s*reduce/);
 });
 
