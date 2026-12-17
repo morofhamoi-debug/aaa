@@ -540,6 +540,8 @@ function ensureRouteLayers() {
       paint: { 'line-color': '#2678f0', 'line-width': 6, 'line-opacity': 0.98 }
     });
   }
+  // Keep event pins visually above the route, as the former DOM markers were.
+  if (state.map.getLayer(EVENT_MARKER_LAYER_ID)) state.map.moveLayer(EVENT_MARKER_LAYER_ID);
 }
 
 function fitActiveRoute() {
