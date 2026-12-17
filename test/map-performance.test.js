@@ -103,3 +103,23 @@ test('adaptive map quality removes listeners when disposed', () => {
   assert.equal(map.listeners.get('render').size, 0);
   assert.equal(map.listeners.get('moveend').size, 0);
 });
+
+import { readFile } from 'node:fs/promises';
+
+test('map markers use one GeoJSON symbol layer instead of one DOM marker per event', async () => {
+  const app = await readFile(new URL('../public/app.js', import.meta.url), 'utf8');
+  assert.match(app, /const EVENT_MARKER_SOURCE_ID = 'metki-events'/);
+  assert.match(app, /const EVENT_MARKER_LAYER_ID = 'metki-events-symbols'/);
+  assert.match(app, /type: 'geojson'/);
+  assert.match(app, /type: 'symbol'/);
+  assert.match(app, /function addMapMarker\(event\)[\s\S]*?state\.markers\.set\(String\(event\.id\), event\)/);
+  assert.doesNotMatch(app.slice(app.indexOf('function addMapMarker'), app.indexOf('function removeMapMarker')), /new maplibregl\.Marker/);
+});
+
+test('map performance uses the browser frame scheduler and MapLibre pixel-ratio adaptation', async () => {
+  const performanceModule = await readFile(new URL('../public/map-performance.js', import.meta.url), 'utf8');
+  assert.match(performanceModule, /requestAnimationFrame/);
+  assert.match(performanceModule, /map\.on\('render'/);
+  assert.match(performanceModule, /map\.setPixelRatio/);
+  assert.doesNotMatch(performanceModule, /setInterval/);
+});
