@@ -185,6 +185,7 @@ async function listUsers(url, supabaseRequest) {
   return (users || []).map((user) => ({
     ...user,
     is_owner: isOwnerTelegramId(user.telegram_id),
+    is_admin: user.is_admin === true || isAdminTelegramId(user.telegram_id),
     marker_count: eventCounts.get(String(user.telegram_id)) || 0,
     message_count: messageCounts.get(String(user.telegram_id)) || 0,
     feedback_count: feedbackCounts.get(String(user.telegram_id)) || 0,
@@ -202,6 +203,8 @@ async function userDetail(telegramId, supabaseRequest) {
     supabaseRequest('metki_user_moderation?select=id,action,reason,expires_at,created_at,actor_telegram_id&telegram_id=eq.' + encodeURIComponent(telegramId) + '&order=created_at.desc&limit=30'),
   ]);
   profile.is_owner = isOwnerTelegramId(telegramId);
+  profile.is_env_admin = isAdminTelegramId(telegramId);
+  profile.is_admin = profile.is_admin === true || profile.is_env_admin;
   return { profile, events: events || [], messages: messages || [], feedback: feedback || [], moderation: moderation || [] };
 }
 
