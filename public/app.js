@@ -967,7 +967,7 @@ try {
     if (hasRememberedLocationPermission()) startLocation({ silent: true });
     if (!state.eventsTimer) {
       state.eventsTimer = setInterval(() => {
-        if ($('mapView').classList.contains('active') || readAppSettings().notifyMarkers) loadEvents();
+        if ($('mapView').classList.contains('active') || readAppSettings().notifyMarkers || readAppSettings().markerSound) loadEvents();
       }, 15000);
     }
   });
