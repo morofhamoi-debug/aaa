@@ -690,8 +690,8 @@ function handleDeviceOrientation(event) {
 }
 
 function stopCompass() {
-  window.removeEventListener('deviceorientation', handleDeviceOrientation);
-  window.removeEventListener('deviceorientationabsolute', handleDeviceOrientation);
+  window.removeEventListener('deviceorientation', handleDeviceOrientation, true);
+  window.removeEventListener('deviceorientationabsolute', handleDeviceOrientation, true);
   clearTimeout(state.compassCheckTimer);
   state.compassCheckTimer = null;
   state.compassEnabled = false;
