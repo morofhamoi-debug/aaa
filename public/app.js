@@ -1325,6 +1325,10 @@ async function deleteSelectedEvent() {
 async function reportSelectedEvent() {
   const event = state.selectedEvent;
   if (!event || !tg?.initData) return;
+  const reason = window.prompt('Почему вы хотите пожаловаться на эту метку? (например: недостоверная информация, спам или оскорбление)', '');
+  if (reason === null) return;
+  const normalizedReason = reason.trim().slice(0, 300);
+  if (normalizedReason.length < 3) return showStatus('Укажите причину жалобы не короче 3 символов.');
   const button = $('reportEventBtn');
   if (button.disabled) return;
   button.disabled = true;
@@ -1333,7 +1337,7 @@ async function reportSelectedEvent() {
     const response = await fetch('/api/events/report', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ initData: tg.initData, eventId: event.id })
+      body: JSON.stringify({ initData: tg.initData, eventId: event.id, reason: normalizedReason })
     });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(data.error || 'Не удалось отправить жалобу.');
@@ -1343,7 +1347,7 @@ async function reportSelectedEvent() {
       state.selectedEvent = null;
       setAnimatedVisibility('detailSheet', false);
       updateMyMarkerCount();
-      showStatus('Метка удалена после жалоб разных пользователей');
+      showStatus('Метка скрыта после жалоб разных пользователей и ожидает проверки');
     } else if (data.alreadyReported) {
       button.querySelector('span').textContent = 'Вы уже жаловались';
       showStatus('Вы уже отправляли жалобу на эту метку');
