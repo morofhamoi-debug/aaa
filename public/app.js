@@ -105,11 +105,11 @@ const rememberCompassPermission = () => {
   catch { /* Sensor access can still work for the current app session. */ }
 };
 const state = {
-  map: null, placing: false, point: null, markers: new Map(), user: null, events: [],
+  map: null, placing: false, point: null, markers: new Map(), user: null, events: [], eventsLoaded: false,
   locationMarker: null, locationWatchId: null, locationStarted: false, hasInitialFix: false,
   gpsHeading: null, compassListening: false, compassHeading: null, compassHasFirstReading: false,
   telegramCompassFailed: false, compassCheckTimer: null,
-  chatMessages: [], chatTimer: null, chatLoading: false, chatSending: false, telegramVerified: false,
+  chatMessages: [], chatTimer: null, chatLoading: false, chatSending: false, chatHasLoaded: false, telegramVerified: false,
   selectedEvent: null, eventsTimer: null, route: null, routeEventId: null, routeLoading: false,
   contextPopup: null, longPressTimer: null, longPressStart: null,
   routeSearchTimer: null, routeSearchController: null, routeSearchSequence: 0,
@@ -285,9 +285,10 @@ async function loadEvents() {
     const activeEvents = Array.isArray(data.events) ? data.events : [];
     const previousIds = new Set(state.events.map((event) => event.id));
     const activeIds = new Set(activeEvents.map((event) => event.id));
-    const newEvents = state.events.length
+    const newEvents = state.eventsLoaded
       ? activeEvents.filter((event) => !previousIds.has(event.id))
       : [];
+    state.eventsLoaded = true;
     for (const [id, marker] of state.markers) {
       if (!activeIds.has(id)) {
         marker.remove();
@@ -1290,11 +1291,12 @@ async function loadChatMessages() {
     }
     const incomingMessages = Array.isArray(data.messages) ? data.messages : [];
     const previousMessageIds = new Set(state.chatMessages.map((item) => item.id));
-    const newMessages = state.chatMessages.length
+    const newMessages = state.chatHasLoaded
       ? incomingMessages.filter((item) => !previousMessageIds.has(item.id)
         && String(item.author_telegram_id) !== String(currentTelegramId()))
       : [];
     renderChatMessages(incomingMessages);
+    state.chatHasLoaded = true;
     if (newMessages.length) window.dispatchEvent(new CustomEvent('metki:new-messages', { detail: { messages: newMessages } }));
     const myMessages = state.chatMessages.filter((item) => String(item.author_telegram_id) === String(currentTelegramId())).length;
     if ($('myMessagesCount')) $('myMessagesCount').textContent = String(myMessages);
