@@ -643,3 +643,15 @@ textarea::placeholder{color:var(--muted)}
 :root[data-compact="true"] .profile-grid{margin-top:16px;padding-top:12px}
 :root[data-compact="true"] .chat-message{margin-bottom:7px}
 :root[data-compact="true"] .chat-composer{padding-top:7px;padding-bottom:calc(7px + env(safe-area-inset-bottom))}
+
+
+.metki-foreground-toast{
+  position:absolute;z-index:20;left:14px;right:14px;bottom:calc(86px + env(safe-area-inset-bottom));
+  display:flex;flex-direction:column;gap:3px;padding:12px 15px;border:1px solid var(--line);border-radius:15px;
+  background:color-mix(in srgb,var(--surface) 94%,transparent);color:var(--text);box-shadow:0 8px 28px rgba(10,20,35,.2);
+  backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);opacity:0;transform:translateY(9px);
+  pointer-events:none;transition:opacity .2s ease,transform .2s ease;
+}
+.metki-foreground-toast.visible{opacity:1;transform:translateY(0)}
+.metki-foreground-toast b{font-size:12px;font-weight:780}
+.metki-foreground-toast span{font-size:11px;line-height:1.4;color:var(--muted)}
