@@ -1,5 +1,6 @@
 import { attachAdaptiveMapPerformance } from './map-performance.js';
 import { getCompassHeadingFromOrientation } from './compass.js';
+import { createEventMarkerFeatureCollection, normalizeEventMarkers, getEventMarkerBounds } from './event-markers.js';
 
 const tg = window.Telegram?.WebApp;
 tg?.ready();
@@ -167,7 +168,7 @@ const state = {
   contextPopup: null, longPressTimer: null, longPressStart: null,
   routeSearchTimer: null, routeSearchController: null, routeSearchSequence: 0,
   searchLocationCoords: null, searchLocationAt: 0, searchLocationPromise: null,
-  eventMarkerHandlersBound: false
+  eventMarkerHandlersBound: false, eventLoadSequence: 0, hasFramedInitialMarkers: false, mapUserInteracted: false
 };
 
 // Keep the Mini App viewport fixed. Map gestures remain enabled inside #map.
@@ -464,88 +465,118 @@ function createEventMarkerImage() {
   return canvas;
 }
 
-function eventMarkerFeatureCollection(events = [...state.markers.values()]) {
-  return {
-    type: 'FeatureCollection',
-    features: events.map((event) => ({
-      type: 'Feature',
-      id: String(event.id),
-      properties: { eventId: String(event.id) },
-      geometry: {
-        type: 'Point',
-        coordinates: [Number(event.longitude), Number(event.latitude)]
-      }
-    })).filter((feature) => feature.geometry.coordinates.every(Number.isFinite)
-      && Math.abs(feature.geometry.coordinates[0]) <= 180
-      && Math.abs(feature.geometry.coordinates[1]) <= 90)
-  };
-}
-
 function syncEventMarkerSource() {
   const source = state.map?.getSource(EVENT_MARKER_SOURCE_ID);
-  if (source) source.setData(eventMarkerFeatureCollection());
+  if (!source) return false;
+  try {
+    source.setData(createEventMarkerFeatureCollection([...state.markers.values()]));
+    return true;
+  } catch (error) {
+    console.error('[markers] GeoJSON source update failed:', error);
+    showStatus('Не удалось обновить метки на карте');
+    return false;
+  }
 }
 
 function ensureEventMarkerLayers() {
   const map = state.map;
-  if (!map || !map.isStyleLoaded()) return;
+  if (!map || !map.isStyleLoaded()) return false;
 
-  if (!map.hasImage(EVENT_MARKER_IMAGE_ID)) {
-    const image = createEventMarkerImage();
-    if (image) map.addImage(EVENT_MARKER_IMAGE_ID, image, { pixelRatio: 3 });
-  }
+  try {
+    if (!map.hasImage(EVENT_MARKER_IMAGE_ID)) {
+      const image = createEventMarkerImage();
+      if (!image) throw new Error('Не удалось создать изображение метки.');
+      map.addImage(EVENT_MARKER_IMAGE_ID, image, { pixelRatio: 3 });
+    }
 
-  if (!map.getSource(EVENT_MARKER_SOURCE_ID)) {
-    map.addSource(EVENT_MARKER_SOURCE_ID, {
-      type: 'geojson',
-      data: eventMarkerFeatureCollection()
-    });
-  } else {
+    if (!map.getSource(EVENT_MARKER_SOURCE_ID)) {
+      map.addSource(EVENT_MARKER_SOURCE_ID, {
+        type: 'geojson',
+        data: createEventMarkerFeatureCollection([...state.markers.values()])
+      });
+    }
+
+    if (!map.getLayer(EVENT_MARKER_LAYER_ID)) {
+      map.addLayer({
+        id: EVENT_MARKER_LAYER_ID,
+        type: 'symbol',
+        source: EVENT_MARKER_SOURCE_ID,
+        layout: {
+          'icon-image': EVENT_MARKER_IMAGE_ID,
+          'icon-anchor': 'bottom',
+          'icon-size': 1,
+          'icon-allow-overlap': true,
+          'icon-ignore-placement': true,
+          'icon-rotation-alignment': 'viewport',
+          'icon-pitch-alignment': 'viewport'
+        }
+      });
+    }
+
+    map.setLayoutProperty(
+      EVENT_MARKER_LAYER_ID,
+      'visibility',
+      readAppSettings().showMarkers === false ? 'none' : 'visible'
+    );
+
+    // Always resync after the layer exists. This also repairs the case where
+    // events finished loading before MapLibre finished rebuilding its style.
     syncEventMarkerSource();
-  }
 
-  if (!map.getLayer(EVENT_MARKER_LAYER_ID)) {
-    map.addLayer({
-      id: EVENT_MARKER_LAYER_ID,
-      type: 'symbol',
-      source: EVENT_MARKER_SOURCE_ID,
-      layout: {
-        'icon-image': EVENT_MARKER_IMAGE_ID,
-        'icon-anchor': 'bottom',
-        'icon-size': 1,
-        'icon-allow-overlap': true,
-        'icon-ignore-placement': true,
-        'icon-rotation-alignment': 'viewport',
-        'icon-pitch-alignment': 'viewport'
-      }
-    });
-  }
+    if (!state.eventMarkerHandlersBound) {
+      map.on('click', EVENT_MARKER_LAYER_ID, (event) => {
+        const eventId = String(event.features?.[0]?.properties?.eventId || '');
+        const selected = state.markers.get(eventId);
+        if (selected) openDetails(selected);
+      });
+      map.on('mouseenter', EVENT_MARKER_LAYER_ID, () => {
+        map.getCanvas().style.cursor = 'pointer';
+      });
+      map.on('mouseleave', EVENT_MARKER_LAYER_ID, () => {
+        map.getCanvas().style.cursor = '';
+      });
+      state.eventMarkerHandlersBound = true;
+    }
 
-  map.setLayoutProperty(
-    EVENT_MARKER_LAYER_ID,
-    'visibility',
-    readAppSettings().showMarkers === false ? 'none' : 'visible'
-  );
-
-  if (!state.eventMarkerHandlersBound) {
-    map.on('click', EVENT_MARKER_LAYER_ID, (event) => {
-      const eventId = String(event.features?.[0]?.properties?.eventId || '');
-      const selected = state.markers.get(eventId);
-      if (selected) openDetails(selected);
-    });
-    map.on('mouseenter', EVENT_MARKER_LAYER_ID, () => {
-      map.getCanvas().style.cursor = 'pointer';
-    });
-    map.on('mouseleave', EVENT_MARKER_LAYER_ID, () => {
-      map.getCanvas().style.cursor = '';
-    });
-    state.eventMarkerHandlersBound = true;
+    return true;
+  } catch (error) {
+    console.error('[markers] MapLibre marker layer initialization failed:', error);
+    showStatus('Не удалось отобразить метки. Повторяем синхронизацию…');
+    return false;
   }
 }
 
+function frameInitialMarkers(events) {
+  const map = state.map;
+  if (!map || !events.length || state.hasFramedInitialMarkers
+    || state.mapUserInteracted || hasRememberedLocationPermission()) return;
+
+  const bounds = getEventMarkerBounds(events);
+  if (!bounds) return;
+  state.hasFramedInitialMarkers = true;
+
+  if (events.length === 1) {
+    map.easeTo({
+      center: [events[0].longitude, events[0].latitude],
+      zoom: 10,
+      duration: 650,
+      essential: true
+    });
+    return;
+  }
+
+  map.fitBounds(bounds, {
+    padding: { top: 90, right: 48, bottom: 120, left: 48 },
+    maxZoom: 9,
+    duration: 650,
+    essential: true
+  });
+}
+
 function addMapMarker(event) {
-  if (!state.map || !event?.id) return;
-  state.markers.set(String(event.id), event);
+  const [normalized] = normalizeEventMarkers([event]);
+  if (!state.map || !normalized) return;
+  state.markers.set(String(normalized.id), normalized);
   syncEventMarkerSource();
 }
 
@@ -555,39 +586,56 @@ function removeMapMarker(eventId) {
 }
 
 async function loadEvents() {
+  const requestSequence = ++state.eventLoadSequence;
   try {
-    const response = await fetch('/api/events');
-    if (!response.ok) throw new Error('Не удалось загрузить метки');
-    const data = await response.json();
-    const activeEvents = Array.isArray(data.events) ? data.events : [];
-    const previousIds = new Set(state.events.map((event) => event.id));
-    const activeIds = new Set(activeEvents.map((event) => event.id));
+    const response = await fetch('/api/events', {
+      cache: 'no-store',
+      headers: { accept: 'application/json' }
+    });
+    const data = await response.json().catch(() => null);
+    if (!response.ok) {
+      throw new Error(data?.error || `Не удалось загрузить метки (HTTP ${response.status}).`);
+    }
+    if (!Array.isArray(data?.events)) {
+      throw new Error('Сервер вернул некорректный список меток.');
+    }
+
+    // Ignore stale responses if a slower earlier request finishes after a newer one.
+    if (requestSequence !== state.eventLoadSequence) return;
+
+    const activeEvents = normalizeEventMarkers(data.events);
+    const previousIds = new Set(state.events.map((event) => String(event.id)));
+    const activeIds = new Set(activeEvents.map((event) => String(event.id)));
     const newEvents = state.eventsLoaded
-      ? activeEvents.filter((event) => !previousIds.has(event.id))
+      ? activeEvents.filter((event) => !previousIds.has(String(event.id)))
       : [];
+
     state.eventsLoaded = true;
-    const markerSourceChanged = activeEvents.length !== state.markers.size
-      || activeEvents.some((event) => {
-        const previous = state.markers.get(String(event.id));
-        return !previous
-          || Number(previous.longitude) !== Number(event.longitude)
-          || Number(previous.latitude) !== Number(event.latitude);
-      });
     state.events = activeEvents;
     state.markers.clear();
     for (const event of activeEvents) state.markers.set(String(event.id), event);
-    if (markerSourceChanged) syncEventMarkerSource();
-    if (newEvents.length) window.dispatchEvent(new CustomEvent('metki:new-markers', { detail: { events: newEvents } }));
-    if (state.selectedEvent && !activeIds.has(state.selectedEvent.id)) {
+
+    // Recreate a missing style/source if necessary, then push the complete
+    // collection even when its count did not change.
+    ensureEventMarkerLayers();
+    syncEventMarkerSource();
+    frameInitialMarkers(activeEvents);
+
+    if (newEvents.length) {
+      window.dispatchEvent(new CustomEvent('metki:new-markers', { detail: { events: newEvents } }));
+    }
+    if (state.selectedEvent && !activeIds.has(String(state.selectedEvent.id))) {
       state.selectedEvent = null;
       setAnimatedVisibility('detailSheet', false);
     }
     updateMyMarkerCount();
   } catch (error) {
-    showStatus(error.message || 'Ошибка загрузки меток');
+    if (requestSequence === state.eventLoadSequence) {
+      console.error('[markers] Events loading failed:', error);
+      showStatus(error.message || 'Ошибка загрузки меток');
+    }
   }
 }
-
 
 function formatRouteDistance(meters) {
   if (!Number.isFinite(meters) || meters <= 0) return '—';
@@ -1228,6 +1276,7 @@ try {
   const mapCanvas = state.map.getCanvasContainer();
   mapCanvas.addEventListener('pointerdown', (event) => {
     if (event.pointerType !== 'touch' && event.button !== 0) return;
+    state.mapUserInteracted = true;
     clearTimeout(state.longPressTimer);
     state.longPressStart = { x: event.clientX, y: event.clientY, triggered: false };
     state.longPressTimer = setTimeout(() => {
