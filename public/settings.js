@@ -92,7 +92,7 @@ function openSettings() {
   $('settingsScreen').hidden = false;
   hydrateControls();
   updatePermissionLabel();
-  document.querySelector('.settings-screen')?.scrollTo({ top: 0, behavior: 'instant' });
+  document.querySelector('.settings-screen')?.scrollTo({ top: 0, behavior: 'auto' });
 }
 function closeSettings() {
   $('settingsScreen').hidden = true;
@@ -163,7 +163,7 @@ function showForegroundNotice(title, body) {
   window.MetkiApp?.showStatus?.(title + ': ' + body);
 }
 function notifyNearbyMarkers(events) {
-  if (!settings.notifyMarkers || !Array.isArray(events) || !events.length) return;
+  if (!Array.isArray(events) || !events.length) return;
   const location = window.MetkiApp?.getCurrentLocation?.();
   if (!location) return;
   const radius = Number(settings.notificationDistance) || 3;
@@ -175,7 +175,9 @@ function notifyNearbyMarkers(events) {
   const distanceText = closest.distance < 1
     ? Math.round(closest.distance * 1000) + ' м'
     : closest.distance.toFixed(1).replace('.', ',') + ' км';
-  showForegroundNotice('Новая метка поблизости', (closest.event.description || 'Новое дорожное событие') + ' · ' + distanceText);
+  if (settings.notifyMarkers) {
+    showForegroundNotice('Новая метка поблизости', (closest.event.description || 'Новое дорожное событие') + ' · ' + distanceText);
+  }
   playNotificationSound();
 }
 window.addEventListener('metki:new-markers', (event) => notifyNearbyMarkers(event.detail?.events || []));
