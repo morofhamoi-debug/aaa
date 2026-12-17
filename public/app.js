@@ -1269,7 +1269,8 @@ function confirmMarkerPlacement() {
 }
 
 $('addMarkerBtn').addEventListener('click', () => {
-  if ($('addMarkerBtn').disabled || state.placing) return;
+  const button = $('addMarkerBtn');
+  if (button.disabled || state.placing) return;
   // One tap should start choosing a point; the old expand-then-tap flow
   // made the primary action look unresponsive.
   beginMarkerPlacement();
