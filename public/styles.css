@@ -405,7 +405,7 @@ textarea::placeholder{color:var(--muted)}
   .route-time-stat strong{font-size:27px}
   .route-steps{max-height:112px}
 }
-@media(prefers-reduced-motion:reduce){.route-panel{animation:none}}
+@media(prefers-reduced-motion:reduce){}
 
 
 /* Address search and compact route summary. */
