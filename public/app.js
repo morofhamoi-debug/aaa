@@ -1,4 +1,5 @@
 import { attachAdaptiveMapPerformance } from './map-performance.js';
+import { getCompassHeadingFromOrientation } from './compass.js';
 
 const tg = window.Telegram?.WebApp;
 tg?.ready();
@@ -863,21 +864,15 @@ function normalizeCompassHeading(value) {
 function applyLocationArrowHeading(heading) {
   const normalized = normalizeCompassHeading(heading);
   if (!state.locationMarker || normalized === null) return;
-  state.locationMarker.getElement().style.setProperty('--bearing', normalized + 'deg');
-  if (readAppSettings().autoRotate && state.map) state.map.rotateTo(normalized, { duration: 260 });
+  const autoRotate = readAppSettings().autoRotate && state.map;
+  // In heading-up mode the map itself turns to the device heading, so the
+  // location arrow must stay vertical. In north-up mode it follows the heading.
+  state.locationMarker.getElement().style.setProperty('--bearing', autoRotate ? '0deg' : normalized + 'deg');
+  if (autoRotate) state.map.rotateTo(normalized, { duration: 260 });
 }
 
 function getCompassHeadingFromEvent(event) {
-  // iOS Safari exposes a calibrated heading measured clockwise from magnetic north.
-  if (Number.isFinite(event.webkitCompassHeading)) {
-    return normalizeCompassHeading(event.webkitCompassHeading);
-  }
-
-  // Other browsers must explicitly mark alpha as absolute; relative alpha is not a compass.
-  if (event.absolute === true && Number.isFinite(event.alpha)) {
-    return normalizeCompassHeading(360 - event.alpha);
-  }
-  return null;
+  return getCompassHeadingFromOrientation(event);
 }
 
 function handleTelegramDeviceOrientation() {
@@ -887,7 +882,9 @@ function handleTelegramDeviceOrientation() {
   // Telegram exposes alpha in radians; convert to degrees before using the shared heading logic.
   handleDeviceOrientation({
     absolute: true,
-    alpha: orientation.alpha * (180 / Math.PI)
+    alpha: orientation.alpha * (180 / Math.PI),
+    beta: Number.isFinite(orientation.beta) ? orientation.beta * (180 / Math.PI) : undefined,
+    gamma: Number.isFinite(orientation.gamma) ? orientation.gamma * (180 / Math.PI) : undefined
   });
 }
 
@@ -1272,12 +1269,9 @@ function confirmMarkerPlacement() {
 }
 
 $('addMarkerBtn').addEventListener('click', () => {
-  const button = $('addMarkerBtn');
-  if (button.disabled || state.placing) return;
-  if (button.classList.contains('is-collapsed')) {
-    setMapActionMode('expanded');
-    return;
-  }
+  if ($('addMarkerBtn').disabled || state.placing) return;
+  // One tap should start choosing a point; the old expand-then-tap flow
+  // made the primary action look unresponsive.
   beginMarkerPlacement();
 });
 $('cancelPlacementBtn').addEventListener('click', cancelMarkerPlacement);
@@ -1381,10 +1375,13 @@ $('saveMarker').addEventListener('click', async () => {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ initData: tg?.initData || '', description, longitude: state.point[0], latitude: state.point[1] })
     });
-    const data = await response.json();
+    const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(data.error || 'Не удалось опубликовать метку');
     const event = data.event;
-    state.events.unshift(event);
+    if (!event?.id || !Number.isFinite(Number(event.latitude)) || !Number.isFinite(Number(event.longitude))) {
+      throw new Error('Сервер не подтвердил сохранение метки. Обновите карту и попробуйте ещё раз.');
+    }
+    state.events = [event, ...state.events.filter((item) => String(item.id) !== String(event.id))];
     addMapMarker(event);
     updateMyMarkerCount();
     closeCreateSheet();
