@@ -66,7 +66,7 @@ function currentThemeIsDark() {
   return theme === 'dark' || (theme === 'system' && colorScheme.matches);
 }
 const mapStyleForScheme = (dark) => {
-  const type = readAppSettings().mapType || 'auto';
+  const type = readAppSettings().mapType || 'navigation';
   if (type === 'standard') return 'https://tiles.openfreemap.org/styles/positron';
   if (type === 'navigation') return 'https://tiles.openfreemap.org/styles/liberty';
   if (type === 'dark') return 'https://tiles.openfreemap.org/styles/dark';
@@ -1057,8 +1057,9 @@ function setMapActionMode(mode) {
   button.classList.toggle('is-collapsed', mode === 'collapsed');
   button.classList.toggle('is-expanded', mode === 'expanded');
   button.classList.toggle('is-placing', placing);
-  button.setAttribute('aria-expanded', String(mode !== 'collapsed'));
-  button.setAttribute('aria-label', mode === 'expanded' ? 'Добавить метку' : 'Открыть меню');
+  button.disabled = placing;
+  button.setAttribute('aria-expanded', String(mode === 'expanded'));
+  button.setAttribute('aria-label', mode === 'expanded' ? 'Начать добавление метки' : 'Показать добавление метки');
 }
 
 function cancelMarkerPlacement() {
@@ -1106,6 +1107,7 @@ function confirmMarkerPlacement() {
 
 $('addMarkerBtn').addEventListener('click', () => {
   const button = $('addMarkerBtn');
+  if (button.disabled || state.placing) return;
   if (button.classList.contains('is-collapsed')) {
     setMapActionMode('expanded');
     return;
