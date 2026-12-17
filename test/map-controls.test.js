@@ -29,7 +29,7 @@ test('map action has deterministic touch positioning and white icon states', () 
 
 test('navigation is the default and legacy implicit auto settings migrate safely', () => {
   assert.match(settings, /mapType: 'navigation'/);
-  assert.match(app, /readAppSettings\(\)\.mapType \|\| 'navigation'/);
+  assert.match(app, /settings\.mapType \|\| 'navigation'/);
   assert.match(settings, /value\.mapType === 'auto' && value\.mapTypeExplicit !== true/);
   assert.match(settings, /if \(key === 'mapType'\) settings\.mapTypeExplicit = true/);
   assert.match(settings, /remoteSettings\.mapType === 'auto' && remoteSettings\.mapTypeExplicit !== true/);
