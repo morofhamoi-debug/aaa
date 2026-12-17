@@ -188,27 +188,119 @@ document.addEventListener('touchmove', (event) => {
   if (event.touches?.length > 1) event.preventDefault();
 }, { passive: false });
 
+const navigationStack = ['mapView'];
+let handlingNavigationBack = false;
+
+function syncTelegramBackButton() {
+  const backButton = tg?.BackButton;
+  if (!backButton) return;
+  if (navigationStack.length > 1) backButton.show();
+  else backButton.hide();
+}
+
+function switchMainView(viewId) {
+  if (!views.includes(viewId)) return;
+  document.querySelectorAll('.tab').forEach((item) => item.classList.toggle('active', item.dataset.tab === viewId));
+  views.forEach((id) => $(id)?.classList.toggle('active', id === viewId));
+  if (viewId !== 'mapView' && state.placing) cancelMarkerPlacement();
+  if (viewId === 'mapView') {
+    setTimeout(() => {
+      state.map?.resize();
+      focusMapOnUserIfEnabled();
+    }, 80);
+    loadEvents();
+  }
+  if (viewId === 'chatView') {
+    updateChatAvailability();
+    loadChatMessages();
+    if (!state.chatTimer) state.chatTimer = setInterval(() => {
+      if ($('chatView').classList.contains('active')) loadChatMessages(true);
+    }, 5000);
+  }
+}
+
+function pushNavigation(route) {
+  if (!route || navigationStack[navigationStack.length - 1] === route) return;
+  navigationStack.push(route);
+  syncTelegramBackButton();
+}
+
+function goBackInApp() {
+  if (handlingNavigationBack || navigationStack.length <= 1) return false;
+  handlingNavigationBack = true;
+  try {
+    const from = navigationStack[navigationStack.length - 1];
+    const to = navigationStack[navigationStack.length - 2];
+    const backEvent = new CustomEvent('metki:navigate-back', {
+      detail: { from, to },
+      cancelable: true
+    });
+    window.dispatchEvent(backEvent);
+    if (backEvent.defaultPrevented) return false;
+    navigationStack.pop();
+    if (views.includes(to)) switchMainView(to);
+    syncTelegramBackButton();
+    return true;
+  } finally {
+    handlingNavigationBack = false;
+  }
+}
+
+window.MetkiNavigation = {
+  push: pushNavigation,
+  back: goBackInApp,
+  getCurrent() { return navigationStack[navigationStack.length - 1]; },
+  canGoBack() { return navigationStack.length > 1; }
+};
+
+tg?.BackButton?.onClick?.(goBackInApp);
+syncTelegramBackButton();
+
 document.querySelectorAll('.tab').forEach((button) => {
   button.addEventListener('click', () => {
-    document.querySelectorAll('.tab').forEach((item) => item.classList.toggle('active', item === button));
-    views.forEach((id) => $(id).classList.toggle('active', id === button.dataset.tab));
-    if (button.dataset.tab !== 'mapView' && state.placing) cancelMarkerPlacement();
-    if (button.dataset.tab === 'mapView') {
-      setTimeout(() => {
-        state.map?.resize();
-        focusMapOnUserIfEnabled();
-      }, 80);
-      loadEvents();
-    }
-    if (button.dataset.tab === 'chatView') {
-      updateChatAvailability();
-      loadChatMessages();
-      if (!state.chatTimer) state.chatTimer = setInterval(() => {
-        if ($('chatView').classList.contains('active')) loadChatMessages(true);
-      }, 5000);
-    }
+    const viewId = button.dataset.tab;
+    if (navigationStack[navigationStack.length - 1] !== viewId) pushNavigation(viewId);
+    switchMainView(viewId);
   });
 });
+
+// iOS-style interactive edge swipe: only a deliberate rightward gesture
+// beginning at the extreme left edge navigates back. It never runs on the root.
+let edgeSwipeStart = null;
+let edgeSwipeHandled = false;
+document.addEventListener('touchstart', (event) => {
+  if (event.touches.length !== 1 || !window.MetkiNavigation?.canGoBack()) {
+    edgeSwipeStart = null;
+    return;
+  }
+  const touch = event.touches[0];
+  const target = event.target instanceof Element ? event.target : null;
+  if (touch.clientX > 24 || target?.closest('input, textarea, select, [contenteditable="true"], dialog')) {
+    edgeSwipeStart = null;
+    return;
+  }
+  edgeSwipeStart = { x: touch.clientX, y: touch.clientY, id: touch.identifier };
+  edgeSwipeHandled = false;
+}, { passive: true });
+
+document.addEventListener('touchmove', (event) => {
+  if (!edgeSwipeStart || edgeSwipeHandled || event.touches.length !== 1) return;
+  const touch = event.touches[0];
+  if (touch.identifier !== edgeSwipeStart.id) return;
+  const dx = touch.clientX - edgeSwipeStart.x;
+  const dy = touch.clientY - edgeSwipeStart.y;
+  if (dx > 58 && dx > Math.abs(dy) * 1.25) {
+    event.preventDefault();
+    edgeSwipeHandled = true;
+    goBackInApp();
+  } else if (Math.abs(dy) > 24 || dx < -12) {
+    edgeSwipeStart = null;
+  }
+}, { passive: false });
+
+const clearEdgeSwipe = () => { edgeSwipeStart = null; edgeSwipeHandled = false; };
+document.addEventListener('touchend', clearEdgeSwipe, { passive: true });
+document.addEventListener('touchcancel', clearEdgeSwipe, { passive: true });
 
 const status = $('mapStatus');
 const showStatus = (message) => {
