@@ -417,7 +417,7 @@ function fitActiveRoute() {
 function clearRoute() {
   state.route = null;
   state.routeEventId = null;
-  setAnimatedVisibility('routePanel', true);
+  setAnimatedVisibility('routePanel', false);
   $('map').parentElement.classList.remove('has-route');
   if (state.map) {
     if (state.map.getLayer('active-route-line')) state.map.removeLayer('active-route-line');
@@ -487,8 +487,8 @@ async function buildRouteToPoint(destination, destinationLabel = 'Выбранн
     $('routeDuration').textContent = '≈ ' + formatRouteDuration(Number(data.route.duration));
     $('routeDistance').textContent = formatRouteDistance(Number(data.route.distance));
     setAnimatedVisibility('detailSheet', false);
-    setAnimatedVisibility('routeSearchResults', true);
-    setAnimatedVisibility('routePanel', false);
+    setAnimatedVisibility('routeSearchResults', false);
+    setAnimatedVisibility('routePanel', true);
     $('map').parentElement.classList.add('has-route');
     ensureRouteLayers();
     fitActiveRoute();
@@ -556,7 +556,7 @@ function renderRouteSearchMessage(message) {
   item.className = 'map-search-empty';
   item.textContent = message;
   box.append(item);
-  box.hidden = false;
+  setAnimatedVisibility('routeSearchResults', true);
 }
 
 async function searchRouteAddress(query) {
@@ -567,7 +567,7 @@ async function searchRouteAddress(query) {
   state.routeSearchController = null;
 
   if (cleanQuery.length < 2) {
-    resultsBox.hidden = true;
+    setAnimatedVisibility('routeSearchResults', false);
     resultsBox.replaceChildren();
     return;
   }
@@ -612,12 +612,12 @@ async function searchRouteAddress(query) {
         clearTimeout(state.routeSearchTimer);
         state.routeSearchController?.abort();
         $('routeSearchInput').value = result.label;
-        resultsBox.hidden = true;
+        setAnimatedVisibility('routeSearchResults', false);
         buildRouteToPoint({ latitude: result.latitude, longitude: result.longitude }, result.label);
       });
       resultsBox.append(item);
     }
-    resultsBox.hidden = false;
+    setAnimatedVisibility('routeSearchResults', true);
   } catch (error) {
     if (error.name === 'AbortError' || sequence !== state.routeSearchSequence) return;
     renderRouteSearchMessage(error.message || 'Ошибка поиска адреса.');
@@ -633,7 +633,7 @@ function scheduleRouteAddressSearch() {
     state.routeSearchSequence++;
     state.routeSearchController?.abort();
     state.routeSearchController = null;
-    setAnimatedVisibility('routeSearchResults', true);
+    setAnimatedVisibility('routeSearchResults', false);
     $('routeSearchResults').replaceChildren();
     return;
   }
@@ -645,20 +645,20 @@ function scheduleRouteAddressSearch() {
 $('routeSearchInput').addEventListener('input', scheduleRouteAddressSearch);
 $('routeSearchInput').addEventListener('focus', () => {
   if ($('routeSearchInput').value.trim().length >= 2 && $('routeSearchResults').childElementCount) {
-    setAnimatedVisibility('routeSearchResults', false);
+    setAnimatedVisibility('routeSearchResults', true);
   }
 });
 $('routeSearchInput').addEventListener('keydown', (event) => {
   if (event.key === 'Escape') {
     clearTimeout(state.routeSearchTimer);
     state.routeSearchController?.abort();
-    setAnimatedVisibility('routeSearchResults', true);
+    setAnimatedVisibility('routeSearchResults', false);
     $('routeSearchInput').blur();
   }
 });
 document.addEventListener('pointerdown', (event) => {
   if (event.target.closest?.('.map-search') || event.target.closest?.('#routeSearchResults')) return;
-  setAnimatedVisibility('routeSearchResults', true);
+  setAnimatedVisibility('routeSearchResults', false);
 });
 $('routeSearchForm').addEventListener('submit', (event) => {
   event.preventDefault();
