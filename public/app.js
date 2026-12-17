@@ -93,7 +93,7 @@ const state = {
   map: null, placing: false, point: null, markers: new Map(), user: null, events: [],
   locationMarker: null, locationWatchId: null, locationStarted: false, hasInitialFix: false,
   gpsHeading: null, compassListening: false, compassHeading: null, compassHasFirstReading: false,
-  compassCheckTimer: null,
+  telegramCompassFailed: false, compassCheckTimer: null,
   chatMessages: [], chatTimer: null, chatLoading: false, chatSending: false, telegramVerified: false,
   selectedEvent: null, eventsTimer: null, route: null, routeEventId: null, routeLoading: false,
   contextPopup: null, longPressTimer: null, longPressStart: null,
@@ -683,6 +683,7 @@ function handleTelegramDeviceOrientationFailed() {
   tg?.offEvent?.('deviceOrientationChanged', handleTelegramDeviceOrientation);
   tg?.offEvent?.('deviceOrientationFailed', handleTelegramDeviceOrientationFailed);
   state.compassListening = false;
+  state.telegramCompassFailed = true;
   if (typeof window.DeviceOrientationEvent?.requestPermission !== 'function') {
     startBrowserCompassTracking({ silent: true });
   }
@@ -744,7 +745,8 @@ function startCompassTracking({ silent = false } = {}) {
   // Prefer Telegram's native Mini App sensor API: it is designed for persistent
   // orientation tracking inside Telegram and supplies absolute readings when available.
   const telegramSensor = tg?.DeviceOrientation;
-  if (typeof telegramSensor?.start === 'function' && typeof tg?.onEvent === 'function') {
+  if (!state.telegramCompassFailed
+    && typeof telegramSensor?.start === 'function' && typeof tg?.onEvent === 'function') {
     state.compassListening = true;
     state.compassHeading = null;
     state.compassHasFirstReading = false;
@@ -769,7 +771,7 @@ function startCompassTracking({ silent = false } = {}) {
 }
 
 async function requestCompassPermissionFromGesture() {
-  if (typeof tg?.DeviceOrientation?.start === 'function') {
+  if (!state.telegramCompassFailed && typeof tg?.DeviceOrientation?.start === 'function') {
     return startCompassTracking();
   }
 
@@ -827,7 +829,7 @@ function updateCurrentLocation(position, shouldCenter = false) {
   }
   if (Number.isFinite(heading)) {
     state.gpsHeading = normalizeCompassHeading(heading);
-    if (!state.compassEnabled) applyLocationArrowHeading(state.gpsHeading);
+    if (!state.compassListening) applyLocationArrowHeading(state.gpsHeading);
   }
   $('locateBtn').classList.add('location-active');
   if (shouldCenter || !state.hasInitialFix) {
