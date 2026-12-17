@@ -201,6 +201,7 @@ async function userDetail(telegramId, supabaseRequest) {
     supabaseRequest('metki_feedback?select=id,kind,status,message,created_at&author_telegram_id=eq.' + encodeURIComponent(telegramId) + '&order=created_at.desc&limit=20'),
     supabaseRequest('metki_user_moderation?select=id,action,reason,expires_at,created_at,actor_telegram_id&telegram_id=eq.' + encodeURIComponent(telegramId) + '&order=created_at.desc&limit=30'),
   ]);
+  profile.is_owner = isOwnerTelegramId(telegramId);
   return { profile, events: events || [], messages: messages || [], feedback: feedback || [], moderation: moderation || [] };
 }
 
