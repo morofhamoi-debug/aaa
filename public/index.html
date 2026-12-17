@@ -8,7 +8,7 @@
   <meta name="format-detection" content="telephone=no">
   <title>Метки</title>
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.6.1/dist/maplibre-gl.css">
-  <link rel="stylesheet" href="/styles.css?v=20261217-map-performance-2">
+  <link rel="stylesheet" href="/styles.css?v=20261217-map-performance-2&fix=admin-marker-compass-1">
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <script src="https://unpkg.com/maplibre-gl@5.6.1/dist/maplibre-gl.js"></script>
 </head>
@@ -37,7 +37,7 @@
           <span class="map-action-label">Добавить метку</span>
         </button>
         <button class="placement-cancel" id="cancelPlacementBtn" type="button" hidden>Отмена</button>
-        <button class="placement-confirm" id="confirmPlacementBtn" type="button" aria-label="Подтвердить точку" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+        <button class="placement-confirm" id="confirmPlacementBtn" type="button" aria-label="Подтвердить точку" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg></button>
         <div class="placement-cursor" id="placementCursor" hidden aria-hidden="true"><span class="placement-cursor-pulse"></span><span class="placement-cursor-dot"></span></div>
         <div class="map-hint" id="mapHint" hidden>Перемещайте карту, чтобы выбрать точку</div>
         <section class="route-panel" id="routePanel" aria-label="Маршрут" hidden>
@@ -217,8 +217,8 @@
       <button class="tab" data-tab="profileView"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M4.5 21a7.5 7.5 0 0 1 15 0"/></svg><span>Профиль</span></button>
     </nav>
   </main>
-  <script src="/app.js?v=20261217-user-access-roles-1" type="module"></script>
+  <script src="/app.js?v=20261217-admin-marker-compass-1" type="module"></script>
   <script src="/settings.js?v=20261217-map-performance-2" type="module"></script>
-  <script src="/admin-entry.js?v=20261217-admin" type="module"></script>
+  <script src="/admin-entry.js?v=20261217-admin-marker-compass-1" type="module"></script>
 </body>
 </html>
