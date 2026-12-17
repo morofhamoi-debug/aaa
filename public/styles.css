@@ -820,7 +820,7 @@ textarea::placeholder{color:var(--muted)}
   to { opacity: 0; transform: translate3d(0, 7px, 0) scale(.99); }
 }
 
-.view.active {
+.view.active:not(#mapView) {
   animation: metkiViewEnter var(--motion-screen) var(--motion-enter) both;
 }
 .tab {
@@ -915,7 +915,7 @@ textarea::placeholder{color:var(--muted)}
 /* Do not animate MapLibre's canvas, camera, or internal marker transforms. */
 @media (prefers-reduced-motion: reduce) {
   :root { --motion-fast: 1ms; --motion-control: 1ms; --motion-panel: 1ms; --motion-screen: 1ms; }
-  .view.active, .sheet:not([hidden]), .route-panel:not([hidden]),
+  .view.active:not(#mapView), .sheet:not([hidden]), .route-panel:not([hidden]),
   .map-search-results:not([hidden]), .map-hint:not([hidden]),
   .placement-cancel:not([hidden]), .placement-confirm:not([hidden]),
   .chat-message, .settings-dialog[open] {
@@ -963,4 +963,5 @@ textarea::placeholder{color:var(--muted)}
 }
 @media (prefers-reduced-motion: reduce) {
   .map-action { transition-duration: 1ms; }
+  .location-btn.location-loading { animation-duration: 1ms; animation-iteration-count: 1; }
 }
