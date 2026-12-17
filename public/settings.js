@@ -91,18 +91,12 @@ function showInfo(title, message) {
 
 let settingsCloseTimer = null;
 let settingsRevealTimer = null;
-let settingsCloseHandler = null;
 let settingsGroupsRemaining = 0;
 
 function clearSettingsClose() {
-  const screen = $('settingsScreen');
   if (settingsCloseTimer) {
     clearTimeout(settingsCloseTimer);
     settingsCloseTimer = null;
-  }
-  if (settingsCloseHandler) {
-    screen.removeEventListener('animationend', settingsCloseHandler);
-    settingsCloseHandler = null;
   }
 }
 
@@ -162,7 +156,6 @@ function openSettings() {
 
   // Commit the visible base state before applying the CSS keyframe animation.
   void screen.offsetWidth;
-  screen.addEventListener('animationend', handleSettingsAnimationEnd);
   screen.classList.add('is-opening', 'is-revealing');
   trigger?.classList.add('is-opening');
 
@@ -170,7 +163,6 @@ function openSettings() {
   if (!settingsGroupsRemaining) screen.classList.remove('is-revealing');
   settingsRevealTimer = window.setTimeout(() => {
     screen.classList.remove('is-revealing');
-    trigger?.classList.remove('is-opening');
     settingsRevealTimer = null;
     settingsGroupsRemaining = 0;
   }, 900);
@@ -191,12 +183,14 @@ function closeSettings() {
 
   screen.classList.remove('is-opening', 'is-revealing', 'is-closing');
   void screen.offsetWidth;
-  screen.addEventListener('animationend', handleSettingsAnimationEnd);
   screen.classList.add('is-closing');
-
-  settingsCloseHandler = handleSettingsAnimationEnd;
   settingsCloseTimer = window.setTimeout(() => finishSettingsClose(screen), 520);
 }
+
+$('settingsScreen').addEventListener('animationend', handleSettingsAnimationEnd);
+$('openSettingsBtn')?.addEventListener('animationend', (event) => {
+  if (event.animationName === 'settingsGearTurn') event.currentTarget.classList.remove('is-opening');
+});
 
 window.MetkiMotionDiagnostics = () => {
   const screen = $('settingsScreen');
