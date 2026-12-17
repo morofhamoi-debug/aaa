@@ -70,6 +70,7 @@ const mapStyleForScheme = (dark) => {
   if (type === 'dark') return 'https://tiles.openfreemap.org/styles/dark';
   return dark ? 'https://tiles.openfreemap.org/styles/dark' : 'https://tiles.openfreemap.org/styles/bright';
 };
+let activeMapStyleUrl = mapStyleForScheme(currentThemeIsDark());
 
 function applyAppTheme(dark) {
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
@@ -908,7 +909,7 @@ function startLocation({ silent = false } = {}) {
 try {
   state.map = new maplibregl.Map({
     container: 'map',
-    style: mapStyleForScheme(currentThemeIsDark()),
+    style: activeMapStyleUrl,
     center: [37.6173, 55.7558],
     zoom: 3.3,
     minZoom: 2,
@@ -977,7 +978,11 @@ try {
     const bearing = state.map.getBearing();
     const pitch = state.map.getPitch();
     applyAppTheme(currentThemeIsDark());
-    state.map.setStyle(mapStyleForScheme(currentThemeIsDark()));
+    const nextStyle = mapStyleForScheme(currentThemeIsDark());
+    if (nextStyle !== activeMapStyleUrl) {
+      activeMapStyleUrl = nextStyle;
+      state.map.setStyle(nextStyle);
+    }
     state.map.once('style.load', () => {
       state.map.jumpTo({ center, zoom, bearing, pitch });
       if (state.route) {
@@ -1422,21 +1427,25 @@ window.addEventListener('metki:settings-change', (event) => {
   document.documentElement.dataset.compact = String(Boolean(settings.compact));
   document.documentElement.dataset.showDirection = String(settings.showDirection !== false);
   if (!state.map) return;
-  const center = state.map.getCenter();
-  const zoom = state.map.getZoom();
-  const bearing = state.map.getBearing();
-  const pitch = state.map.getPitch();
-  state.map.setStyle(mapStyleForScheme(dark));
-  state.map.once('style.load', () => {
-    state.map.jumpTo({ center, zoom, bearing, pitch });
-    for (const marker of state.markers.values()) {
-      marker.getElement().style.display = settings.showMarkers === false ? 'none' : '';
-    }
-    if (state.route) {
-      ensureRouteLayers();
-      fitActiveRoute();
-    }
-  });
+  for (const marker of state.markers.values()) {
+    marker.getElement().style.display = settings.showMarkers === false ? 'none' : '';
+  }
+  const nextStyle = mapStyleForScheme(dark);
+  if (nextStyle !== activeMapStyleUrl) {
+    const center = state.map.getCenter();
+    const zoom = state.map.getZoom();
+    const bearing = state.map.getBearing();
+    const pitch = state.map.getPitch();
+    activeMapStyleUrl = nextStyle;
+    state.map.setStyle(nextStyle);
+    state.map.once('style.load', () => {
+      state.map.jumpTo({ center, zoom, bearing, pitch });
+      if (state.route) {
+        ensureRouteLayers();
+        fitActiveRoute();
+      }
+    });
+  }
   if (settings.autoRotate) {
     const heading = state.compassHeading ?? state.gpsHeading;
     if (Number.isFinite(heading)) state.map.rotateTo(heading, { duration: 300 });
