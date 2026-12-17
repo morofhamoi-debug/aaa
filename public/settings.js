@@ -125,11 +125,22 @@ function openSettings() {
   updatePermissionLabel();
   $('settingsScreen').scrollTo({ top: 0, behavior: 'auto' });
   settingsMotion.open();
+  window.MetkiNavigation?.push('settings');
 }
 
 function closeSettings() {
-  settingsMotion.close();
+  if (window.MetkiNavigation?.canGoBack()) window.MetkiNavigation.back();
+  else settingsMotion.close();
 }
+
+window.addEventListener('metki:navigate-back', (event) => {
+  if (event.detail?.from === 'settings') settingsMotion.close();
+  const openDialog = [$('deleteAccountDialog'), $('settingsInfoDialog')].find((dialog) => dialog?.open);
+  if (openDialog) {
+    event.preventDefault();
+    closeAnimatedDialog(openDialog);
+  }
+});
 
 window.MetkiMotionDiagnostics = () => {
   const screen = $('settingsScreen');
@@ -366,6 +377,7 @@ $('confirmDeleteAccountBtn').addEventListener('click', async () => {
     try { localStorage.removeItem(SETTINGS_KEY); } catch {}
     showInfo('Аккаунт удалён', 'Ваш профиль, опубликованные метки и сообщения удалены. Перезапустите приложение, чтобы продолжить как новый пользователь.');
     $('settingsScreen').hidden = true;
+    if (window.MetkiNavigation?.getCurrent() === 'settings') window.MetkiNavigation.back();
   } catch (error) {
     showInfo('Ошибка удаления', error.message || 'Попробуйте ещё раз.');
   } finally {
