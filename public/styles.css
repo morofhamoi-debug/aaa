@@ -655,3 +655,56 @@ textarea::placeholder{color:var(--muted)}
 .metki-foreground-toast.visible{opacity:1;transform:translateY(0)}
 .metki-foreground-toast b{font-size:12px;font-weight:780}
 .metki-foreground-toast span{font-size:11px;line-height:1.4;color:var(--muted)}
+
+
+/* Profile must remain reachable on short screens; settings are a full-screen layer. */
+#profileView{
+  overflow-x:hidden;
+  overflow-y:auto;
+  overscroll-behavior:contain;
+  -webkit-overflow-scrolling:touch;
+  padding-bottom:18px;
+}
+#profileView .profile-settings-entry{
+  margin-bottom:18px;
+  min-height:66px;
+}
+.profile-settings-entry:focus-visible,
+.settings-action-row:focus-visible,
+.settings-primary:focus-visible,
+.settings-secondary:focus-visible,
+.settings-danger-row:focus-visible,
+.settings-danger-button:focus-visible{
+  outline:2px solid var(--accent);
+  outline-offset:3px;
+}
+.settings-screen{
+  display:block;
+  scrollbar-width:thin;
+  scrollbar-color:var(--line) transparent;
+  overscroll-behavior-y:contain;
+}
+.settings-screen[hidden]{display:none!important}
+.settings-group{overflow:hidden}
+.settings-row select,.settings-field input,.settings-feedback select,.settings-feedback textarea{
+  min-width:0;
+}
+.settings-feedback textarea{background:var(--surface-soft);border-color:var(--line);color:var(--text)}
+.settings-feedback textarea:focus{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 16%,transparent)}
+.settings-primary,.settings-secondary,.settings-danger-button,.settings-back,.profile-settings-entry{
+  -webkit-tap-highlight-color:transparent;
+  touch-action:manipulation;
+}
+.settings-primary:active,.settings-secondary:active,.settings-danger-button:active,.settings-back:active,.profile-settings-entry:active{
+  transform:scale(.985);
+}
+@media(max-width:420px){
+  .profile-settings-entry{width:calc(100% - 28px);margin-top:14px}
+  .settings-screen{padding-left:13px;padding-right:13px}
+  .settings-group{border-radius:16px;padding-left:12px;padding-right:12px}
+  .settings-row{gap:8px}
+  .settings-row select{max-width:126px}
+}
+@media(prefers-reduced-motion:reduce){
+  .profile-settings-entry,.settings-primary,.settings-secondary,.settings-danger-button,.settings-back{transition:none!important}
+}
