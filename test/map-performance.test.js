@@ -44,12 +44,15 @@ function createFrameHarness(refreshInterval = 1000 / 120) {
 
   function flushRefreshProbe() {
     let timestamp = 0;
-    for (let i = 0; i < 30; i += 1) {
+    let frames = 0;
+    while (queue.length && frames < 40) {
       const callback = queue.shift();
-      assert.equal(typeof callback, 'function', 'refresh probe should schedule the next frame');
       timestamp += refreshInterval;
       callback(timestamp);
+      frames += 1;
     }
+    assert.ok(frames >= 20, 'idle refresh probe should collect enough animation frames');
+    assert.equal(queue.length, 0, 'refresh probe should stop after its bounded sample');
   }
 
   function renderAt(timestamp) {
