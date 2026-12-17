@@ -5,7 +5,7 @@
  * creates a competing animation loop or claims to unlock a refresh rate that
  * the WebView does not expose. It measures requestAnimationFrame cadence and
  * MapLibre render intervals during camera movement, then adjusts only the
- * canvas pixel ratio between gestures when sustained GPU pressure is observed.
+ * canvas pixel ratio between gestures when sustained render pressure is observed.
  */
 export function attachAdaptiveMapPerformance(
   map,
