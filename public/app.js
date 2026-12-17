@@ -1,3 +1,5 @@
+import { attachAdaptiveMapPerformance } from './map-performance.js';
+
 const tg = window.Telegram?.WebApp;
 tg?.ready();
 tg?.expand();
@@ -163,7 +165,8 @@ const state = {
   selectedEvent: null, eventsTimer: null, route: null, routeEventId: null, routeLoading: false,
   contextPopup: null, longPressTimer: null, longPressStart: null,
   routeSearchTimer: null, routeSearchController: null, routeSearchSequence: 0,
-  searchLocationCoords: null, searchLocationAt: 0, searchLocationPromise: null
+  searchLocationCoords: null, searchLocationAt: 0, searchLocationPromise: null,
+  eventMarkerHandlersBound: false
 };
 
 // Keep the Mini App viewport fixed. Map gestures remain enabled inside #map.
@@ -313,18 +316,158 @@ function formatTime(value) {
   return new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(date);
 }
 
+const EVENT_MARKER_IMAGE_ID = 'metki-event-marker';
+const EVENT_MARKER_SOURCE_ID = 'metki-events';
+const EVENT_MARKER_LAYER_ID = 'metki-events-symbols';
+
+function createEventMarkerImage() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 129;
+  canvas.height = 219;
+  const context = canvas.getContext('2d');
+  if (!context) return null;
+
+  context.scale(3, 3);
+  context.shadowColor = 'rgba(23, 43, 70, 0.22)';
+  context.shadowBlur = 5;
+  context.shadowOffsetY = 2;
+  context.beginPath();
+  context.moveTo(12, 0.5);
+  context.lineTo(31, 0.5);
+  context.quadraticCurveTo(42.5, 0.5, 42.5, 12);
+  context.lineTo(42.5, 31);
+  context.quadraticCurveTo(42.5, 42.5, 31, 42.5);
+  context.lineTo(12, 42.5);
+  context.quadraticCurveTo(0.5, 42.5, 0.5, 31);
+  context.lineTo(0.5, 12);
+  context.quadraticCurveTo(0.5, 0.5, 12, 0.5);
+  context.closePath();
+  context.fillStyle = '#ffffff';
+  context.fill();
+  context.shadowColor = 'transparent';
+  context.shadowBlur = 0;
+  context.shadowOffsetY = 0;
+  context.strokeStyle = '#e5e9ef';
+  context.lineWidth = 0.7;
+  context.stroke();
+
+  context.font = '25px system-ui, -apple-system, "Apple Color Emoji", sans-serif';
+  context.textAlign = 'center';
+  context.textBaseline = 'middle';
+  context.fillText('🚔', 21.5, 21.5);
+
+  context.lineCap = 'round';
+  context.strokeStyle = '#ffffff';
+  context.lineWidth = 4;
+  context.beginPath();
+  context.moveTo(21.5, 41);
+  context.lineTo(21.5, 67);
+  context.stroke();
+  context.strokeStyle = '#26364a';
+  context.lineWidth = 1.5;
+  context.beginPath();
+  context.moveTo(21.5, 41);
+  context.lineTo(21.5, 67);
+  context.stroke();
+  context.fillStyle = '#ffffff';
+  context.beginPath();
+  context.arc(21.5, 67, 3.5, 0, Math.PI * 2);
+  context.fill();
+  context.fillStyle = '#26364a';
+  context.beginPath();
+  context.arc(21.5, 67, 1.7, 0, Math.PI * 2);
+  context.fill();
+  return canvas;
+}
+
+function eventMarkerFeatureCollection(events = state.events) {
+  return {
+    type: 'FeatureCollection',
+    features: events.map((event) => ({
+      type: 'Feature',
+      id: String(event.id),
+      properties: { eventId: String(event.id) },
+      geometry: {
+        type: 'Point',
+        coordinates: [Number(event.longitude), Number(event.latitude)]
+      }
+    })).filter((feature) => feature.geometry.coordinates.every(Number.isFinite)
+      && Math.abs(feature.geometry.coordinates[0]) <= 180
+      && Math.abs(feature.geometry.coordinates[1]) <= 90)
+  };
+}
+
+function syncEventMarkerSource() {
+  const source = state.map?.getSource(EVENT_MARKER_SOURCE_ID);
+  if (source) source.setData(eventMarkerFeatureCollection());
+}
+
+function ensureEventMarkerLayers() {
+  const map = state.map;
+  if (!map || !map.isStyleLoaded()) return;
+
+  if (!map.hasImage(EVENT_MARKER_IMAGE_ID)) {
+    const image = createEventMarkerImage();
+    if (image) map.addImage(EVENT_MARKER_IMAGE_ID, image, { pixelRatio: 3 });
+  }
+
+  if (!map.getSource(EVENT_MARKER_SOURCE_ID)) {
+    map.addSource(EVENT_MARKER_SOURCE_ID, {
+      type: 'geojson',
+      data: eventMarkerFeatureCollection()
+    });
+  } else {
+    syncEventMarkerSource();
+  }
+
+  if (!map.getLayer(EVENT_MARKER_LAYER_ID)) {
+    map.addLayer({
+      id: EVENT_MARKER_LAYER_ID,
+      type: 'symbol',
+      source: EVENT_MARKER_SOURCE_ID,
+      layout: {
+        'icon-image': EVENT_MARKER_IMAGE_ID,
+        'icon-anchor': 'bottom',
+        'icon-size': 1,
+        'icon-allow-overlap': true,
+        'icon-ignore-placement': true,
+        'icon-rotation-alignment': 'viewport',
+        'icon-pitch-alignment': 'viewport'
+      }
+    });
+  }
+
+  map.setLayoutProperty(
+    EVENT_MARKER_LAYER_ID,
+    'visibility',
+    readAppSettings().showMarkers === false ? 'none' : 'visible'
+  );
+
+  if (!state.eventMarkerHandlersBound) {
+    map.on('click', EVENT_MARKER_LAYER_ID, (event) => {
+      const eventId = String(event.features?.[0]?.properties?.eventId || '');
+      const selected = state.markers.get(eventId);
+      if (selected) openDetails(selected);
+    });
+    map.on('mouseenter', EVENT_MARKER_LAYER_ID, () => {
+      map.getCanvas().style.cursor = 'pointer';
+    });
+    map.on('mouseleave', EVENT_MARKER_LAYER_ID, () => {
+      map.getCanvas().style.cursor = '';
+    });
+    state.eventMarkerHandlersBound = true;
+  }
+}
+
 function addMapMarker(event) {
-  if (!state.map || state.markers.has(event.id)) return;
-  const element = markerElement();
-  element.style.display = readAppSettings().showMarkers === false ? 'none' : '';
-  element.addEventListener('click', (click) => {
-    click.stopPropagation();
-    openDetails(event);
-  });
-  const marker = new maplibregl.Marker({ element, anchor: 'bottom' })
-    .setLngLat([Number(event.longitude), Number(event.latitude)])
-    .addTo(state.map);
-  state.markers.set(event.id, marker);
+  if (!state.map || !event?.id) return;
+  state.markers.set(String(event.id), event);
+  syncEventMarkerSource();
+}
+
+function removeMapMarker(eventId) {
+  state.markers.delete(String(eventId));
+  syncEventMarkerSource();
 }
 
 async function loadEvents() {
@@ -339,14 +482,10 @@ async function loadEvents() {
       ? activeEvents.filter((event) => !previousIds.has(event.id))
       : [];
     state.eventsLoaded = true;
-    for (const [id, marker] of state.markers) {
-      if (!activeIds.has(id)) {
-        marker.remove();
-        state.markers.delete(id);
-      }
-    }
     state.events = activeEvents;
-    state.events.forEach(addMapMarker);
+    state.markers.clear();
+    for (const event of activeEvents) state.markers.set(String(event.id), event);
+    syncEventMarkerSource();
     if (newEvents.length) window.dispatchEvent(new CustomEvent('metki:new-markers', { detail: { events: newEvents } }));
     if (state.selectedEvent && !activeIds.has(state.selectedEvent.id)) {
       state.selectedEvent = null;
@@ -971,8 +1110,17 @@ try {
     dragRotate: false,
     touchPitch: false,
     cooperativeGestures: false,
-    attributionControl: false
+    attributionControl: false,
+    canvasContextAttributes: {
+      antialias: false,
+      preserveDrawingBuffer: false,
+      powerPreference: 'high-performance',
+      failIfMajorPerformanceCaveat: false,
+      desynchronized: false
+    }
   });
+  attachAdaptiveMapPerformance(state.map);
+  state.map.on('style.load', ensureEventMarkerLayers);
   let initialMapLoaded = false;
   const initialStyleFallbackTimer = setTimeout(() => {
     if (initialMapLoaded || activeMapStyleUrl !== 'https://tiles.openfreemap.org/styles/liberty') return;
@@ -1017,6 +1165,7 @@ try {
   });
   state.map.on('load', () => {
     initialMapLoaded = true;
+    ensureEventMarkerLayers();
     clearTimeout(initialStyleFallbackTimer);
     if (hasRememberedCompassPermission()
       || typeof tg?.DeviceOrientation?.start === 'function'
@@ -1157,8 +1306,7 @@ async function deleteSelectedEvent() {
     });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(data.error || 'Не удалось удалить метку.');
-    state.markers.get(event.id)?.remove();
-    state.markers.delete(event.id);
+    removeMapMarker(event.id);
     state.events = state.events.filter((item) => item.id !== event.id);
     state.selectedEvent = null;
     setAnimatedVisibility('detailSheet', false);
@@ -1187,8 +1335,7 @@ async function reportSelectedEvent() {
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(data.error || 'Не удалось отправить жалобу.');
     if (data.removed) {
-      state.markers.get(event.id)?.remove();
-      state.markers.delete(event.id);
+      removeMapMarker(event.id);
       state.events = state.events.filter((item) => item.id !== event.id);
       state.selectedEvent = null;
       setAnimatedVisibility('detailSheet', false);
@@ -1534,8 +1681,12 @@ window.addEventListener('metki:settings-change', (event) => {
   document.documentElement.dataset.compact = String(Boolean(settings.compact));
   document.documentElement.dataset.showDirection = String(settings.showDirection !== false);
   if (!state.map) return;
-  for (const marker of state.markers.values()) {
-    marker.getElement().style.display = settings.showMarkers === false ? 'none' : '';
+  if (state.map.getLayer(EVENT_MARKER_LAYER_ID)) {
+    state.map.setLayoutProperty(
+      EVENT_MARKER_LAYER_ID,
+      'visibility',
+      settings.showMarkers === false ? 'none' : 'visible'
+    );
   }
   const nextStyle = mapStyleForScheme(dark);
   if (nextStyle !== activeMapStyleUrl) {
