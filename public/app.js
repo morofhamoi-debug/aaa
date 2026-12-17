@@ -668,6 +668,26 @@ function getCompassHeadingFromEvent(event) {
   return null;
 }
 
+function handleTelegramDeviceOrientation() {
+  const orientation = tg?.DeviceOrientation;
+  if (!orientation || orientation.absolute !== true || !Number.isFinite(orientation.alpha)) return;
+
+  // Telegram exposes alpha in radians; convert to degrees before using the shared heading logic.
+  handleDeviceOrientation({
+    absolute: true,
+    alpha: orientation.alpha * (180 / Math.PI)
+  });
+}
+
+function handleTelegramDeviceOrientationFailed() {
+  tg?.offEvent?.('deviceOrientationChanged', handleTelegramDeviceOrientation);
+  tg?.offEvent?.('deviceOrientationFailed', handleTelegramDeviceOrientationFailed);
+  state.compassListening = false;
+  if (typeof window.DeviceOrientationEvent?.requestPermission !== 'function') {
+    startBrowserCompassTracking({ silent: true });
+  }
+}
+
 function handleDeviceOrientation(event) {
   if (!state.compassListening) return;
   const heading = getCompassHeadingFromEvent(event);
@@ -690,12 +710,8 @@ function handleDeviceOrientation(event) {
   applyLocationArrowHeading(state.compassHeading);
 }
 
-function startCompassTracking({ silent = false } = {}) {
+function startBrowserCompassTracking({ silent = false } = {}) {
   if (state.compassListening) return true;
-  if (!window.isSecureContext && location.hostname !== 'localhost') {
-    if (!silent) showStatus('Компас доступен только через HTTPS');
-    return false;
-  }
   if (!window.DeviceOrientationEvent) {
     if (!silent) showStatus('Устройство не поддерживает компас');
     return false;
@@ -718,7 +734,45 @@ function startCompassTracking({ silent = false } = {}) {
   return true;
 }
 
+function startCompassTracking({ silent = false } = {}) {
+  if (state.compassListening) return true;
+  if (!window.isSecureContext && location.hostname !== 'localhost') {
+    if (!silent) showStatus('Компас доступен только через HTTPS');
+    return false;
+  }
+
+  // Prefer Telegram's native Mini App sensor API: it is designed for persistent
+  // orientation tracking inside Telegram and supplies absolute readings when available.
+  const telegramSensor = tg?.DeviceOrientation;
+  if (typeof telegramSensor?.start === 'function' && typeof tg?.onEvent === 'function') {
+    state.compassListening = true;
+    state.compassHeading = null;
+    state.compassHasFirstReading = false;
+    tg.onEvent('deviceOrientationChanged', handleTelegramDeviceOrientation);
+    tg.onEvent('deviceOrientationFailed', handleTelegramDeviceOrientationFailed);
+
+    try {
+      telegramSensor.start({ refresh_rate: 50, need_absolute: true }, (started) => {
+        if (started === false) handleTelegramDeviceOrientationFailed();
+      });
+    } catch {
+      handleTelegramDeviceOrientationFailed();
+    }
+
+    if (!silent) {
+      showStatus('Компас подключён — направление обновляется автоматически');
+    }
+    return true;
+  }
+
+  return startBrowserCompassTracking({ silent });
+}
+
 async function requestCompassPermissionFromGesture() {
+  if (typeof tg?.DeviceOrientation?.start === 'function') {
+    return startCompassTracking();
+  }
+
   const OrientationEvent = window.DeviceOrientationEvent;
   if (!OrientationEvent) {
     showStatus('Устройство не поддерживает компас');
@@ -879,6 +933,7 @@ try {
   });
   state.map.on('load', () => {
     if (hasRememberedCompassPermission()
+      || typeof tg?.DeviceOrientation?.start === 'function'
       || typeof window.DeviceOrientationEvent?.requestPermission !== 'function') {
       startCompassTracking({ silent: true });
     }
