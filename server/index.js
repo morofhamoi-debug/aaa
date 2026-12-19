@@ -196,8 +196,9 @@ const server = http.createServer(async (req, res) => {
         body: JSON.stringify({ p_event_id: body.eventId, p_reporter_telegram_id: user.id, p_reason: reason })
       });
       const result = rows?.[0];
-      if (!result || !result.report_count) return send(res, 404, { error: 'Метка уже удалена или больше неактивна.' });
+      if (!result) return send(res, 404, { error: 'Метка уже удалена или больше неактивна.' });
       if (result.is_author) return send(res, 403, { error: 'Нельзя пожаловаться на собственную метку.' });
+      if (!result.report_count) return send(res, 404, { error: 'Метка уже удалена или больше неактивна.' });
       return send(res, 200, {
         reported: Boolean(result.inserted),
         alreadyReported: !Boolean(result.inserted),

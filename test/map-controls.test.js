@@ -44,3 +44,11 @@ test('marker ownership is resolved by the server without exposing Telegram IDs t
   assert.ok(app.includes("event.is_mine === true"));
   assert.ok(!app.includes("event.author_telegram_id"));
 });
+
+
+test('event report endpoint returns forbidden for the author before the empty-count check', () => {
+  const authorCheck = server.indexOf("if (result.is_author)");
+  const emptyCountCheck = server.indexOf("if (!result.report_count)");
+  assert.ok(authorCheck >= 0);
+  assert.ok(emptyCountCheck > authorCheck);
+});
