@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {
   createEventMarkerFeatureCollection,
   getEventMarkerBounds,
-  normalizeEventMarkers
+  normalizeEventMarkers,
+  presentEventMarkers
 } from '../public/event-markers.js';
 
 test('normalizes numeric coordinate strings and keeps longitude before latitude', () => {
@@ -101,4 +102,22 @@ test('initial viewport handles a single marker with a close zoom', async () => {
     center: [38, 45],
     zoom: 14.5
   });
+});
+
+
+test('event responses expose per-viewer ownership without disclosing Telegram IDs', () => {
+  const rows = [
+    { id: 'mine', author_telegram_id: 12345, latitude: 45, longitude: 38, description: 'my marker' },
+    { id: 'other', author_telegram_id: 67890, latitude: 46, longitude: 39, description: 'other marker' }
+  ];
+
+  const visible = presentEventMarkers(rows, '12345');
+  assert.equal(visible.length, 2);
+  assert.deepEqual(visible.map((event) => event.is_mine), [true, false]);
+  assert.ok(visible.every((event) => !Object.hasOwn(event, 'author_telegram_id')));
+  assert.equal(visible[0].description, 'my marker');
+
+  const anonymous = presentEventMarkers(rows);
+  assert.deepEqual(anonymous.map((event) => event.is_mine), [false, false]);
+  assert.ok(anonymous.every((event) => !Object.hasOwn(event, 'author_telegram_id')));
 });

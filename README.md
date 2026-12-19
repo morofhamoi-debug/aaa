@@ -8,7 +8,8 @@
 - На карте появляется белый квадрат со знаком 🚔 на тонкой вертикальной ножке.
 - Нажатие на метку открывает нижнюю карточку с описанием и временем публикации.
 - Активные метки хранятся в Supabase и доступны всем пользователям.
-- Срок жизни метки — 3 часа; сервер проверяет Telegram initData и ограничивает частоту публикаций.
+- Срок жизни метки — 24 часа; сервер проверяет Telegram initData и ограничивает частоту публикаций.
+- Публичный список меток не содержит Telegram ID автора. Внутри Mini App сервер передаёт только признак `is_mine`, необходимый для управления собственной меткой.
 
 ## Стек
 - Node.js 22, Telegram Mini App
@@ -17,7 +18,10 @@
 - Render Web Service
 
 ## Переменные окружения
-`TELEGRAM_BOT_TOKEN`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `PORT`.
+Обязательные: `TELEGRAM_BOT_TOKEN`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`.
+Необязательные: `PORT` (по умолчанию `3000`) и `ADMIN_TELEGRAM_IDS` (числовые Telegram ID через запятую; первый ID определяет владельца проекта, остальные — фиксированных администраторов окружения).
+
+`PUBLIC_BASE_URL` и `TELEGRAM_WEBHOOK_SECRET` присутствуют в шаблоне Render, но текущая версия приложения их не использует.
 
 **Секретный ключ Supabase используется только на сервере. Никогда не добавляйте его в `public/` или клиентский JavaScript.**
 
@@ -35,7 +39,7 @@ npm start
 ## Telegram profile and current location
 - On Mini App launch, Telegram user fields are rendered immediately from the WebApp payload and then verified server-side using signed `initData`.
 - First name, last name, username and Telegram avatar are shown in the Profile tab.
-- The arrow button requests browser geolocation. After permission, a live marker with the user's avatar is shown on the map and the map flies to zoom level 16.
+- The arrow button requests browser geolocation. After permission, a live marker with the user's avatar is shown on the map; an explicit location request moves the camera to a close zoom level.
 - Location updates stay in the browser and are not sent to Supabase or the application server.
 - Page-level pinch/double-tap zoom and scrolling are suppressed where supported; pinch and wheel zoom remain available inside the map itself.
 
@@ -69,9 +73,9 @@ npm start
 
 ## METKI ADMIN
 
-Административная панель доступна по адресу \`/admin.html\` и открывается из раздела «Профиль» только для Telegram-аккаунтов из allowlist. Каждый запрос к \`/api/admin/*\` отдельно проверяет подпись Telegram Mini App \`initData\` и сопоставляет подтверждённый Telegram ID с серверной переменной \`ADMIN_TELEGRAM_IDS\`. Список администраторов никогда не передаётся в браузер. Пустая или некорректная allowlist запрещает доступ всем.
+Административная панель доступна по адресу `/admin.html` и открывается из раздела «Профиль» только после серверной проверки роли. Каждый запрос к `/api/admin/*` отдельно проверяет подпись Telegram Mini App `initData`. Роль администратора может быть выдана через `ADMIN_TELEGRAM_IDS` или назначена владельцем проекта через панель; список ID из переменной окружения никогда не передаётся в браузер. Первый корректный ID в `ADMIN_TELEGRAM_IDS` определяет владельца проекта, последующие ID — фиксированных администраторов окружения.
 
-Добавьте \`ADMIN_TELEGRAM_IDS\` в Environment нужного Render-сервиса как список реальных числовых Telegram ID через запятую, например \`123456789,987654321\`. В production используйте только реальные ID администраторов, не пример. Существующие переменные окружения сохраняйте; после изменения значения Render должен перезапустить сервис.
+Добавьте `ADMIN_TELEGRAM_IDS` в Environment нужного Render-сервиса как список реальных числовых Telegram ID через запятую. Первый ID определяет владельца с правом назначать и отзывать роли администраторов; последующие ID имеют фиксированную административную роль. Не переставляйте ID без необходимости: порядок влияет на определение владельца. Администраторы, назначенные владельцем через панель, хранятся отдельно в `metki_profiles.is_admin`; очистка переменной не отзывает эти роли автоматически.
 
 Панель включает точные счётчики, обработку обращений, модерацию жалоб с причиной, скрытие и восстановление меток, профили пользователей, предупреждения и ограничения с подтверждением, мягкое удаление сообщений чата, глобальные настройки приложения и журнал административных действий. Схема базы обновляется миграциями Supabase \`metki_admin_panel\` и \`metki_report_reasons\`. Новые административные таблицы защищены RLS; прямого доступа ролям \`anon\` и \`authenticated\` нет, сервер работает с закрытым ключом Supabase.
 

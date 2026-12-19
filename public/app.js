@@ -369,7 +369,7 @@ function renderProfile(user) {
 
 function updateMyMarkerCount() {
   if (!state.user) return;
-  $('myMarkersCount').textContent = String(state.events.filter((event) => String(event.author_telegram_id) === String(state.user.id)).length);
+  $('myMarkersCount').textContent = String(state.events.filter((event) => event.is_mine === true).length);
 }
 
 function openDetails(event) {
@@ -378,7 +378,7 @@ function openDetails(event) {
   state.selectedEvent = event;
   $('detailDescription').textContent = event.description || 'Описание отсутствует.';
   $('detailTime').textContent = formatTime(event.created_at);
-  const ownEvent = String(event.author_telegram_id) === String(currentTelegramId());
+  const ownEvent = event.is_mine === true;
   const canAct = Boolean(tg?.initData);
   const reportButton = $('reportEventBtn');
   const deleteButton = $('deleteEventBtn');
@@ -589,9 +589,14 @@ function removeMapMarker(eventId) {
 async function loadEvents() {
   const requestSequence = ++state.eventLoadSequence;
   try {
-    const response = await fetch('/api/events', {
+    const hasTelegramSession = Boolean(tg?.initData);
+    const response = await fetch(hasTelegramSession ? '/api/events/list' : '/api/events', {
+      method: hasTelegramSession ? 'POST' : 'GET',
       cache: 'no-store',
-      headers: { accept: 'application/json' }
+      headers: hasTelegramSession
+        ? { 'content-type': 'application/json', accept: 'application/json' }
+        : { accept: 'application/json' },
+      ...(hasTelegramSession ? { body: JSON.stringify({ initData: tg.initData }) } : {})
     });
     const data = await response.json().catch(() => null);
     if (!response.ok) {

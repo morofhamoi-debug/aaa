@@ -23,6 +23,18 @@ export function normalizeEventMarkers(events) {
   return [...normalizedById.values()];
 }
 
+export function presentEventMarkers(events, viewerTelegramId = null) {
+  return normalizeEventMarkers(events).map((event) => {
+    const { author_telegram_id: authorTelegramId, ...visibleEvent } = event;
+    return {
+      ...visibleEvent,
+      is_mine: viewerTelegramId !== null
+        && viewerTelegramId !== undefined
+        && String(authorTelegramId) === String(viewerTelegramId)
+    };
+  });
+}
+
 export function createEventMarkerFeatureCollection(events) {
   const normalized = normalizeEventMarkers(events);
   return {

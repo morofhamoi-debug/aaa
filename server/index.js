@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { validateTelegramInitData } from './telegram-auth.js';
-import { normalizeEventMarkers } from '../public/event-markers.js';
+import { presentEventMarkers } from '../public/event-markers.js';
 import { handleAdminRequest, isAdminTelegramId, isOwnerTelegramId, getMetkiSystemSettings, getMetkiUserRestriction } from './admin.js';
 
 const root = resolve(fileURLToPath(new URL('../public/', import.meta.url)));
@@ -107,6 +107,25 @@ const getMetkiProfile = async (telegramId) => {
   return rows?.[0] || {};
 };
 
+const loadActiveEvents = async (viewerTelegramId = null) => {
+  const params = new URLSearchParams({
+    select: 'id,author_telegram_id,description,latitude,longitude,created_at,expires_at',
+    status: 'eq.active',
+    expires_at: 'gt.' + new Date().toISOString(),
+    order: 'created_at.desc',
+    limit: '1000'
+  });
+  const rows = await supabaseRequest('metki_events?' + params.toString());
+  const events = presentEventMarkers(rows, viewerTelegramId);
+  if (events.length !== (Array.isArray(rows) ? rows.length : 0)) {
+    console.warn('[events] Ignored invalid event rows:', {
+      returned: Array.isArray(rows) ? rows.length : 0,
+      valid: events.length
+    });
+  }
+  return events;
+};
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://' + (req.headers.host || 'localhost'));
 
@@ -122,21 +141,18 @@ const server = http.createServer(async (req, res) => {
 
   if (req.method === 'GET' && url.pathname === '/api/events') {
     try {
-      const params = new URLSearchParams({
-        select: 'id,author_telegram_id,description,latitude,longitude,created_at,expires_at',
-        status: 'eq.active',
-        expires_at: 'gt.' + new Date().toISOString(),
-        order: 'created_at.desc',
-        limit: '1000'
-      });
-      const rows = await supabaseRequest('metki_events?' + params.toString());
-      const events = normalizeEventMarkers(rows);
-      if (events.length !== (Array.isArray(rows) ? rows.length : 0)) {
-        console.warn('[events] Ignored invalid event rows:', {
-          returned: Array.isArray(rows) ? rows.length : 0,
-          valid: events.length
-        });
-      }
+      const events = await loadActiveEvents();
+      return send(res, 200, { events, count: events.length });
+    } catch (error) { return fail(res, error, 'Не удалось загрузить метки.'); }
+  }
+
+  // Authenticated clients receive a per-viewer ownership flag without exposing Telegram IDs.
+  if (req.method === 'POST' && url.pathname === '/api/events/list') {
+    try {
+      const body = await readJson(req, 8000);
+      const user = authenticate(body.initData);
+      if (!user) return send(res, 401, { error: 'Подтвердите вход через Telegram.' });
+      const events = await loadActiveEvents(user.id);
       return send(res, 200, { events, count: events.length });
     } catch (error) { return fail(res, error, 'Не удалось загрузить метки.'); }
   }
@@ -506,7 +522,7 @@ if (req.method === 'POST' && url.pathname === '/api/route') {
       });
       const createdEvent = rows?.[0];
       if (!createdEvent?.id) throw new Error('Supabase не вернул созданную метку после INSERT.');
-      return send(res, 201, { event: createdEvent });
+      return send(res, 201, { event: presentEventMarkers([createdEvent], user.id)[0] });
     } catch (error) { return fail(res, error, 'Не удалось сохранить метку.'); }
   }
 

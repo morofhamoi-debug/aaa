@@ -35,3 +35,12 @@ test('navigation is the default and legacy implicit auto settings migrate safely
   assert.match(settings, /remoteSettings\.mapType === 'auto' && remoteSettings\.mapTypeExplicit !== true/);
   assert.match(server, /'mapTypeExplicit'/);
 });
+
+
+test('marker ownership is resolved by the server without exposing Telegram IDs to the app', () => {
+  assert.ok(server.includes("url.pathname === '/api/events/list'"));
+  assert.ok(server.includes("presentEventMarkers(rows, viewerTelegramId)"));
+  assert.ok(server.includes("presentEventMarkers([createdEvent], user.id)"));
+  assert.ok(app.includes("event.is_mine === true"));
+  assert.ok(!app.includes("event.author_telegram_id"));
+});
