@@ -1,15 +1,8 @@
 {
-  "name": "metki-telegram-app",
-  "version": "0.1.0",
+  "name": "academy-of-champions-site",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
-  "engines": {
-    "node": ">=22"
-  },
-  "scripts": {
-    "start": "node server/index.js",
-    "check": "node --check server/index.js && node --check server/admin.js && node --check server/telegram-auth.js && node --check public/admin.js && node --check public/admin-entry.js && node --check public/compass.js && node --check public/event-markers.js && node --check public/app.js && node --check public/map-performance.js && node --check public/settings.js && node --check public/settings-motion.js && npm test",
-    "test": "node --test",
-    "postinstall": "npm run check"
-  }
+  "engines": { "node": ">=22" },
+  "scripts": { "start": "node server.js", "test": "node --test", "check": "node --check server.js && node --check public/app.js && npm test" }
 }

@@ -4,23 +4,21 @@ services:
     runtime: node
     plan: free
     region: frankfurt
-    buildCommand: npm install
+    buildCommand: npm install --omit=dev
     startCommand: npm start
-    healthCheckPath: /api/health
+    healthCheckPath: /healthz
     envVars:
       - key: NODE_VERSION
         value: 22.0.0
       - key: NODE_ENV
         value: production
-      - key: PUBLIC_BASE_URL
+      - key: ACADEMY_CONTACT_PHONE
         sync: false
-      - key: TELEGRAM_BOT_TOKEN
+      - key: ACADEMY_CONTACT_EMAIL
         sync: false
-      - key: TELEGRAM_WEBHOOK_SECRET
+      - key: ACADEMY_CONTACT_TELEGRAM
         sync: false
-      - key: SUPABASE_URL
+      - key: ACADEMY_CONTACT_ADDRESS
         sync: false
-      - key: SUPABASE_SERVICE_ROLE_KEY
-        sync: false
-      - key: ADMIN_TELEGRAM_IDS
+      - key: ACADEMY_CONTACT_MAP_URL
         sync: false
